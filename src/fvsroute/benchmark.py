@@ -128,6 +128,8 @@ def evaluate_executions(
             window = filters.loc[cid]
             n_eligible = int(window["n_eligible"])
             arr = np.asarray(ids_t, dtype=np.int64)
+            if ((arr < 0) | (arr >= len(values))).any():
+                raise ValueError(f"{cid}: returned IDs outside the dataset")
             in_filter = (values[arr] >= window["lo"]) & (values[arr] <= window["hi"])
             distances = (
                 1.0 - base_normed[arr] @ queries_normed[int(window["query_id"])] if arr.size else np.empty(0)
@@ -158,6 +160,8 @@ def evaluate_executions(
 
 def per_config(evaluated: pd.DataFrame, workload: pd.DataFrame) -> pd.DataFrame:
     """One row per (config, method): median latency over timed reps and quality metrics."""
+    if not evaluated["filter_ok"].all():
+        raise ValueError("a search returned IDs outside its metadata filter")
     ev = evaluated.copy()
     ev["latency_ms"] = ev["latency_ns"] / 1e6
     ev["ids_key"] = ev["ids"].map(lambda x: tuple(x) if x is not None else ())
@@ -264,6 +268,20 @@ def gain_captured(
     return (s_best - s_p1) / denom, ""
 
 
+def calibration_input_hash(measurements):
+    """Fingerprint the calibration values that determine the frozen threshold."""
+    columns = ["config_id", "method", "latency_ms_median", "recall", "complete", "split"]
+    rows = measurements[columns].sort_values(["config_id", "method"]).reset_index(drop=True)
+    return data.frame_sha256(rows)
+
+
+def ensure_heldout_not_started(cfg):
+    """A held-out attempt locks this run, including an interrupted attempt."""
+    test = cfg.run_dir / "test"
+    if any((test / name).exists() for name in ("started.json", "raw.parquet", "phase_meta.json")):
+        raise RuntimeError("held-out evaluation already started; use a new --run-id")
+
+
 def calibrate(cfg, measurements, estimates, overhead_ns, stats_sha):
     if (measurements["split"] != "calibration").any():
         raise ValueError("calibration received held-out test rows")
@@ -312,6 +330,7 @@ def calibrate(cfg, measurements, estimates, overhead_ns, stats_sha):
         },
         "stats_snapshot_sha256": stats_sha,
         "config_sha256": cfg.source_sha256,
+        "calibration_input_sha256": calibration_input_hash(measurements),
         "routing_overhead_ns": overhead_ns,
         "frozen_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
@@ -350,6 +369,7 @@ def evaluate_phase(cfg, phase, prepared=None):
 
 
 def step_calibrate(cfg):
+    ensure_heldout_not_started(cfg)
     prepared = prepare.load_processed(cfg)
     measurements = pd.read_parquet(cfg.run_dir / "calibration/per_config.parquet")
     snapshot = json.loads((cfg.run_dir / "env/stats_snapshot.json").read_text())
@@ -369,6 +389,7 @@ def step_calibrate(cfg):
 def step_bench(cfg, phase):
     if phase not in ("calibration", "test"):
         raise ValueError("phase must be calibration or test")
+    ensure_heldout_not_started(cfg)
     prepared = prepare.load_processed(cfg)
     workload = prepared.workload[prepared.workload["split"] == phase].reset_index(drop=True)
     snapshot = json.loads((cfg.run_dir / "env/stats_snapshot.json").read_text())
@@ -381,10 +402,17 @@ def step_bench(cfg, phase):
         ] != search.stats_hash(snapshot):
             raise RuntimeError("configuration or statistics changed after calibration")
         threshold = frozen["threshold_T"]
+        measurements = pd.read_parquet(cfg.run_dir / "calibration/per_config.parquet")
+        if frozen.get("calibration_input_sha256") != calibration_input_hash(measurements):
+            raise RuntimeError("calibration inputs changed or lack a frozen hash; use a new --run-id")
     output = cfg.run_dir / phase
     if (output / "raw.parquet").exists():
         raise RuntimeError("this phase already has measurements; use a new --run-id for a rerun")
     output.mkdir(parents=True, exist_ok=True)
+    if phase == "test":
+        # Reserve the attempt before opening sessions or executing held-out queries.
+        with (output / "started.json").open("x", encoding="utf-8") as marker:
+            json.dump({"started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, marker)
     settings = search.method_settings(cfg)
     methods = list(search.BASELINES) + (["P1"] if phase == "test" else [])
     vectors = {key: Vector(value) for key, value in prepared.queries.items()}

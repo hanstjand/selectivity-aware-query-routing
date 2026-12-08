@@ -1,0 +1,11 @@
+{
+  "run_id": "full-29757-1359",
+  "inputs_sha256": {
+    "tables/summary_test_overall.csv": "0852c8e4da9001e6569bb0fb93229e11bd08266958323ca4d2cc5219bab0b08c",
+    "tables/summary_test_by_level.csv": "16db504a107e2e8d8550612384eabe150edd7fb5ef09fe7373ee0a97ca613d64",
+    "tables/criterion2_by_level.csv": "40d632c13fe9bc759a6e299dcfb8a9950d7428f6b12a2039d029043e4ffd03e1",
+    "tables/bootstrap_ci_test.csv": "b711e07ef1cbc168bc48b4cdc9b84d8023dad3094c7a1101c6361665ee06c9e1",
+    "tables/success_criteria.csv": "17bec3184cb0fcf84b8fc789e278ca7e953e0e420a7a6f9e52a7d869d35383ab",
+    "calibration/frozen_router.json": "19ca1610a45d10ec31c21c646c053437334869383b7b6e5a4ebcb7d4c0b2d19d"
+  }
+}

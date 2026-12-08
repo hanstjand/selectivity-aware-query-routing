@@ -145,3 +145,52 @@ def test_benchmark_refuses_to_overwrite_measurements(experiment):
     benchmark.step_bench(cfg, "calibration")
     with pytest.raises(RuntimeError, match="already has measurements"):
         benchmark.step_bench(cfg, "calibration")
+
+
+def test_held_out_phase_rejects_changed_calibration_inputs(experiment):
+    cfg, _, connections = experiment
+    benchmark.step_bench(cfg, "calibration")
+    benchmark.step_calibrate(cfg)
+    path = cfg.run_dir / "calibration/per_config.parquet"
+    measurements = pd.read_parquet(path)
+    measurements.loc[0, "latency_ms_median"] += 1
+    measurements.to_parquet(path, index=False)
+    opened = len(connections)
+    with pytest.raises(RuntimeError, match="calibration inputs changed"):
+        benchmark.step_bench(cfg, "test")
+    assert len(connections) == opened
+    assert not (cfg.run_dir / "test/started.json").exists()
+
+
+def test_failed_held_out_attempt_locks_run(experiment, monkeypatch):
+    cfg, _, _ = experiment
+    benchmark.step_bench(cfg, "calibration")
+    benchmark.step_calibrate(cfg)
+
+    def unavailable(*args):
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(search, "connect", unavailable)
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        benchmark.step_bench(cfg, "test")
+    assert (cfg.run_dir / "test/started.json").exists()
+    for action in (lambda: benchmark.step_bench(cfg, "test"),
+                   lambda: benchmark.step_bench(cfg, "calibration"),
+                   lambda: benchmark.step_calibrate(cfg)):
+        with pytest.raises(RuntimeError, match="held-out evaluation already started"):
+            action()
+
+
+@pytest.mark.parametrize("marker", ["started.json", "raw.parquet", "phase_meta.json"])
+def test_all_rejects_existing_held_out_run_before_preparation(experiment, monkeypatch, marker):
+    from fvsroute import main
+
+    cfg, _, connections = experiment
+    output = cfg.run_dir / "test"
+    output.mkdir()
+    (output / marker).touch()
+    download = []
+    monkeypatch.setattr(prepare, "step_download", lambda cfg: download.append(True))
+    with pytest.raises(RuntimeError, match="held-out evaluation already started"):
+        main.run_step(cfg, "all")
+    assert not download and not connections

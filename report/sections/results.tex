@@ -1,140 +1,78 @@
-\section{Experimental Results}
+\section{Results}
 \label{sec:results}
 
-All results refer to the 810 held-out configurations (90 query vectors $\times$ 9 levels).
-
-\subsection{Overall Performance}
-Table~\ref{tab:overall} summarizes the held-out results. Only exact search (B1) and iterative HNSW (B2-iter) meet the
-quality targets among the baselines. Single-pass HNSW (B2-plain) and the default planner (B3) are the fastest but
-return incomplete answers for 60.5\% and 27.2\% of the queries. Among the methods that meet both targets, P1 has the
-lowest p50, p95 and mean latency: its p50 of 2.500\,ms is 45\% below B2-iter's (4.569\,ms), and its p95 of 5.327\,ms
-is 80\% below B1's (26.281\,ms). P1 therefore meets all success criteria (RQ2). It captures $\Gamma=100.2\%$, 99.9\%
-and 99.5\% of the Oracle's latency reduction at p50, p95 and mean; a value above 100\% is run-to-run noise (3\,$\mu$s),
-not a gain over the floor. P1's routing agrees with the Oracle on 98.0\% of configurations, and 14 of the 16
-disagreements occur at 5\%. On the calibration split, the simulated router at $T^{*}$ had a mean of 2.652\,ms and
-recall 0.994, close to the 2.772\,ms and 0.990 measured on the held-out split.
-
 \begin{table}[t]
-\caption{Held-out results (810 configurations). Latency in ms (per-configuration median of five runs);
-R@10 is mean strict Recall@10; Q marks methods meeting both quality targets}
+\caption{Held-out results: 810 configurations. Latencies are ms; R@10 is mean strict recall; Q indicates the
+quality targets. Oracle is a hindsight reference; B3+iter is supplementary.}
 \label{tab:overall}
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.4pt}
-\begin{tabular}{@{}lrrrrrc@{}}
-\toprule
-Method & p50 & p95 & Mean & R@10 & Compl. & Q\\
-\midrule
-B1 exact        & 6.579 & 26.281 & 11.169 & 1.000 & 100.0\% & $\checkmark$\\
-B2-plain        & 2.517 & 3.130  & 2.500  & 0.509 & 39.5\%  & $\times$\\
-B2-iter         & 4.569 & 35.489 & 10.323 & 0.968 & 99.6\%  & $\checkmark$\\
-B3 planner      & 2.317 & 3.096  & 2.251  & 0.828 & 72.8\%  & $\times$\\
-\textbf{P1 router} & \textbf{2.500} & \textbf{5.327} & \textbf{2.772} & \textbf{0.990} & \textbf{100.0\%} & $\checkmark$\\
-\midrule
-Oracle (floor)$^{a}$ & 2.504 & 5.317 & 2.734 & 0.991 & 100.0\% & --\\
-\bottomrule
-\multicolumn{7}{@{}p{\columnwidth}@{}}{\scriptsize $^{a}$Per-configuration minimum of B1 and B2-iter in hindsight;
-its quality is reported, not enforced.}
-\end{tabular}
+\setlength{\tabcolsep}{2.5pt}
+\input{generated/overall_table}
 \end{table}
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/latency_vs_selectivity.pdf}
-\caption{End-to-end latency versus filter selectivity on the held-out split (log--log). B1 and B2-iter cross between
-2\% and 5\%; P1 follows the lower envelope of the two arms and nearly coincides with the Oracle latency floor. B2-plain
-and B3 are fast but incomplete below 25\% (Fig.~\ref{fig:quality}).}
+\caption{Held-out latency by selectivity. Each point summarizes 90 configurations. Exact and iterative HNSW
+cross between 2\% and 5\%; P1 avoids their opposing slow regimes. All plotted data come from \code{\ResultsRun}.}
 \label{fig:latency}
 \end{figure*}
 
-\begin{table*}[t]
-\caption{P1 versus the best qualifying baseline at each level (held-out). Latency in ms; $\Delta=$ P1 $-$ best.
-Routed: configurations sent to B1 by P1 / by the Oracle (of 90)}
-\label{tab:perlevel}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{@{}rcl rrr c l rrr@{}}
-\toprule
-& Routed & \multicolumn{4}{c}{p50} & & \multicolumn{4}{c}{p95}\\
-\cmidrule(lr){3-6}\cmidrule(l){8-11}
-Level & to B1 & Best & best & P1 & $\Delta$ & & Best & best & P1 & $\Delta$\\
-\midrule
-0.1\% & 90/90 & B1      & 1.210 & 1.220 & $+0.010$ & & B3      & 1.420 & 1.466 & $+0.046$\\
-0.5\% & 90/90 & B3      & 1.707 & 1.730 & $+0.022$ & & B1      & 1.962 & 1.993 & $+0.031$\\
-1\%   & 90/90 & B3      & 2.314 & 2.321 & $+0.007$ & & B1      & 2.606 & 2.565 & $-0.041$\\
-2\%   & 90/88 & B1      & 3.460 & 3.442 & $-0.018$ & & B1      & 3.770 & 3.796 & $+0.026$\\
-5\%   & 5/13  & B2-iter & 4.505 & 4.543 & $+0.039$ & & B1      & 7.003 & 8.161 & $+1.158$\\
-10\%  & 0/0   & B2-iter & 3.272 & 3.334 & $+0.062$ & & B2-iter & 5.768 & 5.796 & $+0.027$\\
-25\%  & 0/0   & B2-iter & 2.627 & 2.581 & $-0.046$ & & B2-iter & 3.388 & 3.380 & $-0.008$\\
-50\%  & 0/0   & B3      & 2.454 & 2.602 & $+0.148$ & & B3      & 3.057 & 3.257 & $+0.200$\\
-90\%  & 0/0   & B3      & 2.467 & 2.526 & $+0.059$ & & B3      & 3.122 & 3.295 & $+0.173$\\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-\subsection{Performance Across Selectivities}
-Fig.~\ref{fig:latency} shows the opposite cost trends of the two arms (RQ1). B1's median latency grows from 1.21\,ms
-at 0.1\% to 24.2\,ms at 25\%, because every eligible row is fetched and its distance computed. B2-iter shows the
-reverse trend: 35.3\,ms at 0.1\%, 12.9\,ms at 1\% and about 2.5\,ms from 25\% upwards, because under a selective filter
-almost every visited candidate is discarded. The arms cross between 2\% (B1 3.46 vs.\ B2-iter 7.29\,ms) and 5\% (6.58
-vs.\ 4.50\,ms). P1 sends every configuration up to 2\% to B1 and every one from 10\% upwards to B2-iter, so it tracks
-the lower envelope.
-
-Fig.~\ref{fig:quality} shows why the two fastest baselines fail the targets. B2-plain inspects only 100 candidates and
-is never complete at 0.1\%--2\%. B3 uses an exact B-tree plan up to 1\%, but from 2\% upwards the planner selects the
-single-pass HNSW scan and inherits B2-plain's incompleteness (0\% complete at 2\%), consistent
-with~\cite{amanbayev2026filtered}. Iterative scanning restores completeness except at 0.1\%, where B2-iter exhausts
-its scan budget for 3.3\% of queries (recall 0.847). P1 avoids this regime: its per-level recall is at least 0.978,
-and every held-out query is complete.
+\subsection{Overall Targets and Quality}
+Among the four primary baselines, only B1 and B2-iter meet both quality targets (Table~\ref{tab:overall}).
+B2-plain and B3 are fast but complete for only 39.5\% and 72.8\% of configurations. P1 reaches
+\RouterRecall{} mean recall and \RouterComplete\% completeness. Its p50 of \RouterMedian\,ms improves on B2-iter's
+4.384\,ms by \MedianReduction\%; its p95 of \RouterTail\,ms improves on B1's 26.064\,ms by \TailReduction\%.
+Paired 95\% intervals for these differences are $[\MedianDiffLow,\MedianDiffHigh]$\,ms and
+$[\TailDiffLow,\TailDiffHigh]$\,ms, both excluding zero. P1's mean is \RouterMean\,ms, versus 10.366\,ms for the
+best qualifying primary baseline. B3+iter nearly ties P1's median but has an 8.210\,ms p95, 58.8\% higher.
+B1's strict recall rounds to 0.9999 because of a numerical near-tie; tie-tolerant recall is 1.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/quality_vs_selectivity.pdf}
-\caption{Mean strict Recall@10 (top) and completeness (bottom) on the held-out split; horizontal lines mark the targets
-0.95 and 0.99. P1 coincides with B1 up to 2\% and with B2-iter from 10\%.}
+\caption{Held-out quality. Dashed lines mark recall 0.95 and completeness 0.99. P1 meets both at every level;
+iterative scanning alone remains incomplete at 0.1\%.}
 \label{fig:quality}
 \end{figure}
 
-\subsection{Selectivity Estimation Accuracy}
-Fig.~\ref{fig:estimation} compares the cached estimates with the actual counts for all 2{,}700 filters. The mean
-relative error falls from 11.0\% at 0.1\% (about 11 rows) to 1.7\% at 5\% and 0.3\% at 90\%; with 100 histogram buckets
-of about 1\% each, the narrowest ranges are the least accurate. Our estimator matches PostgreSQL's own planner estimate
-with a median difference of 0.02\%. For routing only errors near $T^{*}$ matter: all estimates up to 2\% (at most
-2{,}160 rows) lie far below it and all from 10\% upwards (at least 9{,}229) far above it, so misestimation can affect
-only the 5\% level (4{,}149--5{,}221 rows).
+\subsection{Selectivity and the Frozen Threshold}
+Fig.~\ref{fig:latency} supports RQ1: B1's median rises from 1.199\,ms at 0.1\% to 26.030\,ms at 90\%, while
+B2-iter falls from 35.916 to 2.503\,ms. At 2\%, exact search takes 3.369\,ms versus 6.865\,ms for iterative HNSW;
+at 5\%, the ordering reverses (6.468 versus 4.347\,ms). B3 selects non-iterative HNSW from 2\%, where its
+completeness is zero despite low latency. At 0.1\%, iterative HNSW's recall is only 0.846 and completeness 95.6\%
+(Fig.~\ref{fig:quality}).
 
-\begin{figure}[t]
+Calibration selects $T^*=\Threshold$ estimated rows. P1 sends every held-out configuration up to 2\% to B1,
+every one from 10\% upwards to B2-iter, and 4/90 at 5\% to B1. Histogram estimation has mean absolute relative
+error 11.2\% at 0.1\%, 1.95\% at 5\%, and 0.114\% at 90\%. Agreement with PostgreSQL's own estimate has median
+relative difference 0.025\%. Estimation errors mainly affect routing near the crossover. The calibrated
+configuration is feasible, but its p95-optimal threshold would be 3,088 rather than the mean-optimal 4,724.
+
+\subsection{Oracle and Negative Results}
+The Oracle takes the faster measured median of B1 and B2-iter per configuration, ignoring quality and routing
+cost. For one statistic $S$, gain captured is
+\begin{equation}
+\Gamma_S=\frac{S(\mathrm{best})-S(\mathrm{P1})}
+{S(\mathrm{best})-S(\mathrm{Oracle})}.
+\end{equation}
+P1 captures \GainMedian\%/\GainTail\%/\GainMean\% of this reference's p50/p95/mean gain and agrees with its arm
+choice on 98.1\% of configurations. Oracle comparisons use baseline medians, while P1 is timed independently;
+its p95 can therefore be slightly lower than the reference through measurement noise (here about 0.001\,ms).
+
+Overall success does not imply success at each level. Under the strict rule, none of the nine levels passes
+both latency comparisons. Median latency passes only at 2\% and 10\%; p95 only at 0.5\% and 1\%. Table~\ref{tab:losses}
+shows the five distinguishable losses and the uncertain 5\% tail penalty. At 50\% and 90\%, B3 already returns
+complete, high-recall results faster than P1. At 5\%, P1's p95 is 8.117\,ms versus B1's 6.726\,ms, but the paired
+interval includes zero; this run does not establish that loss statistically.
+
+\begin{table}[t]
+\caption{Selected per-level losses versus the best qualifying primary baseline. $\Delta=$ P1 minus baseline,
+in ms. All intervals exclude zero except the 5\% tail comparison.}
+\label{tab:losses}
 \centering
-\includegraphics[width=\columnwidth]{figures/estimation.pdf}
-\caption{Histogram-based row estimates versus actual matching rows for all 2{,}700 filters (a), and relative error by
-selectivity level (b).}
-\label{fig:estimation}
-\end{figure}
-
-\subsection{Per-Level Comparison and Negative Results}
-\label{sec:negative}
-Table~\ref{tab:perlevel} compares P1 with the best qualifying baseline \emph{at each level}, which is usually the arm
-P1 selects or a method running the same plan. Here P1 is at best on par: most differences are a few tens of
-microseconds, the size of run-to-run noise. Two losses are larger.
-
-\textbf{The 5\% level.} The calibration objective is nearly flat: every feasible $T$ between 2{,}103 and 4{,}893
-estimated rows is within 1\% of the minimum mean latency (Fig.~\ref{fig:calibration}). The chosen $T^{*}=4{,}787$ lies
-inside the 5\% level's range of estimates, so P1 sent 85 of 90 of those configurations to B2-iter. B2-iter is faster
-there at the median (4.50 vs.\ 6.58\,ms) but has a heavier tail, so P1's p95 is 1.16\,ms above B1's. No single
-threshold fixes this: near the crossover the faster arm depends on the query vector, which a row count cannot capture.
-
-\textbf{Broad filters.} At 50\% and 90\%, single-pass HNSW is already complete, and B3 is 0.06--0.20\,ms faster than
-P1, which uses the iterative scan.
-
-The routing decision itself costs 1.4\,$\mu$s in a tight loop and 9.4\,$\mu$s (median) when measured between queries,
-which is negligible for millisecond queries.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/calibration_curve.pdf}
-\caption{Threshold calibration on the calibration split: simulated P1 latency (top) and quality (bottom) versus $T$.
-The shaded band holds every feasible $T$ within 1\% of the minimum mean latency; labels mark each level's median
-estimate; the vertical line is the frozen $T^{*}$.}
-\label{fig:calibration}
-\end{figure}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\input{generated/negative_table}
+\end{table}

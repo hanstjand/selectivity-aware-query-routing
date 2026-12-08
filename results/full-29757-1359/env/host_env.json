@@ -1,0 +1,21 @@
+{
+ "platform": "Windows-10-10.0.19045-SP0",
+ "machine": "AMD64",
+ "python": "3.12.16",
+ "cpu": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+ "cpu_count": 12,
+ "mem_bytes": null,
+ "docker_version": "29.3.1",
+ "docker_resources": "cpus=12 mem=16748650496",
+ "image": "pgvector/pgvector:0.8.7-pg17-bookworm sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd",
+ "packages": {
+  "numpy": "2.5.4",
+  "psycopg": "3.3.8",
+  "psycopg-binary": "3.3.8",
+  "pgvector": "0.5.1",
+  "pandas": "3.1.1",
+  "pyarrow": "26.0.1",
+  "matplotlib": "3.11.2",
+  "pyyaml": "6.0.3"
+ }
+}

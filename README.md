@@ -19,9 +19,11 @@ The threshold is calibrated on 70% of the query vectors and evaluated once on th
 | `configs/full.yaml` | The experiment: 100K vectors, 300 query vectors × 9 selectivities |
 | `configs/smoke.yaml` | Small development run on a 5,000-row prefix |
 | `sql/`, `docker-compose.yml` | Table schema, indexes, PostgreSQL 17 + pgvector 0.8.7 container |
-| `results/full/` | Measured results reported in the paper: `report.md`, tables, figures, raw per-query summaries |
+| `results/full-29757-1359/` | Latest paper measurements, tables, figures and audit evidence |
+| `results/full/` | Earlier Windows experiment used by saved-result regression tests |
 | `report/` | IEEE conference paper (`main.pdf`) and its LaTeX source |
-| `docs/METHODOLOGY.md` | Every method, metric and decision |
+| `docs/METHODOLOGY.md` | Methods, metrics, safeguards and measurement provenance |
+| `docs/PIPELINE_AND_RUNNING.md` | Step-by-step Windows CMD running guide |
 | `tests/` | Unit tests, saved-result regression tests, database integration tests |
 
 ## Methods
@@ -38,20 +40,24 @@ The threshold is calibrated on 70% of the query vectors and evaluated once on th
 All HNSW sessions share `m=16`, `ef_construction=64`, `ef_search=100`, `max_scan_tuples=20000`. Only T is
 calibrated.
 
-## Results (held-out split, 810 configurations)
+## Results (8 December 2026, held-out split, 810 configurations)
 
 | Method | p50 (ms) | p95 (ms) | Recall@10 | Complete | Meets quality |
 |---|---|---|---|---|---|
-| B1 | 6.579 | 26.281 | 1.000 | 100.0% | yes |
-| B2-plain | 2.517 | 3.130 | 0.509 | 39.5% | no |
-| B2-iter | 4.569 | 35.489 | 0.968 | 99.6% | yes |
-| B3 | 2.317 | 3.096 | 0.828 | 72.8% | no |
-| **P1** | **2.500** | **5.327** | **0.990** | **100.0%** | **yes** |
-| Oracle | 2.504 | 5.317 | 0.991 | 100.0% | – |
+| B1 | 6.468 | 26.064 | 1.000 | 100.0% | yes |
+| B2-plain | 2.419 | 3.039 | 0.509 | 39.5% | no |
+| B2-iter | 4.384 | 36.339 | 0.968 | 99.5% | yes |
+| B3 | 2.273 | 2.959 | 0.828 | 72.8% | no |
+| P1 | 2.442 | 5.171 | 0.990 | 100.0% | yes |
+| Oracle | 2.440 | 5.172 | 0.991 | 100.0% | reference |
 
 P1 meets the quality targets (Recall@10 ≥ 0.95, ≥ 99% complete) and is faster than the best qualifying fixed
 method at both p50 and p95. Per-level results, including the levels where P1 loses, are in
-[`results/full/report.md`](results/full/report.md).
+[`results/full-29757-1359/report.md`](results/full-29757-1359/report.md).
+
+The [four-page paper](report/main.pdf) uses this archived December run, collected before the code
+reorganization. Its extra sensitivity and bootstrap analyses are saved with that run. The current runner
+uses the simplified protocol described below; see [measurement provenance](report/README.md).
 
 ## Code
 

@@ -1,7 +1,9 @@
 \section{Conclusion}
 \label{sec:conclusion}
 
-Routing each filtered query by a histogram-based row estimate and one calibrated threshold met the quality targets on
-held-out queries and cut p50 latency by 45\% and p95 by 80\% relative to the best fixed strategies, close to a
-hindsight oracle. Future work should cover categorical and multi-attribute filters, larger collections, concurrent
-workloads, and a planner cost model that accounts for result completeness.
+A cached-statistics threshold router improves filtered vector search across a mixed-selectivity workload without
+changing the database engine or indexes. On the current run, P1 achieves \RouterRecall{} mean recall,
+\RouterComplete\% completeness and \RouterMedian/\RouterTail\,ms p50/p95, passing the overall targets. Exact and
+iterative HNSW cross between 2\% and 5\%, supporting the hypothesis, while per-level losses show the limits of one
+threshold. Future work should test new datasets, filter correlations and concurrent workloads, and calibrate tail
+latency or quality-aware plan costs directly.

@@ -1,66 +1,33 @@
 \section{Experimental Setup}
 \label{sec:setup}
 
-\textbf{Data and workload.} We use the \code{laion-small-clip} collection of Qdrant's public filtered-ANN
-benchmark~\cite{qdrant-datasets}: 100{,}000 CLIP image embeddings from LAION-400M with 512 dimensions, stored as
-float32 with cosine distance (Table~\ref{tab:config}). The filter attribute is the payload field \code{similarity}, a
-CLIP image--text score with 97{,}798 distinct values. The benchmark's own filters cover only about 3\%--99.5\%
-selectivity, so we build new ones: for 300 of its test query vectors (sampled with a fixed seed) and each target
-selectivity $\sel\in\{0.1,0.5,1,2,5,10,25,50,90\}\%$, a closed range covering $\mathrm{round}(\sel N)$ consecutive
-attribute values is placed at a random offset, giving 2{,}700 configurations with $k=10$. Exact ground truth is
-computed in NumPy with Eq.~\eqref{eq:cos}. As a check, we reproduce the benchmark's own neighbor lists under its
-original filters: 297 of 300 match exactly, and the other three differ only between duplicate images at identical
-distances.
+\textbf{Data and workload.} Qdrant's public \code{laion-small-clip} benchmark~\cite{qdrant-datasets} supplies 100,000
+512-dimensional vectors. Float16 inputs are stored losslessly as float32. The numeric filter attribute is the
+payload's CLIP image--text \code{similarity} score. For each of 300 distinct query vectors, seeded windows over
+sorted metadata target selectivities of 0.1\%, 0.5\%, 1\%, 2\%, 5\%, 10\%, 25\%, 50\% and 90\%, producing 2,700
+configurations with $k=10$. Boundary ties add at most three eligible rows. We split by query vector: 210 for
+calibration and 90 for testing (1,890/810 configurations). The 100,000-row database is unchanged between phases.
 
-\textbf{Database.} Vectors are loaded with binary \code{COPY} and stored inline, followed by a B-tree on
-\code{similarity}, an HNSW index with pgvector's default build parameters, and one \code{ANALYZE}. Planner cost
-constants are untouched, so B3 reflects the default planner, and every query is planned with its actual range
-bounds. The HNSW query settings are fixed in advance; only $T$ is calibrated. A plain \code{EXPLAIN} of every
-configuration--method pair (11{,}610 plans) confirmed that B1 never uses HNSW and every B2 plan is an HNSW scan, and B1
-returns the exact ground truth except for two numerical near-ties.
+NumPy computes exact filtered top-$k$ in float64. Under the benchmark's original filters, 297/300 query answers
+match its IDs exactly; the remaining three differ only at equal-distance ties. B1 matches new ground truth apart
+from two documented numerical near-ties across all configurations.
 
-\begin{table}[t]
-\caption{Experimental configuration}
-\label{tab:config}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{6.35cm}@{}}
-\toprule
-Item & Setting\\
-\midrule
-Data & 100{,}000 LAION/CLIP vectors, $d=512$, cosine; range filter on \code{similarity}\\
-Workload & 300 query vectors $\times$ 9 selectivities = 2{,}700 configurations; $k=10$\\
-Split & 210 calibration / 90 held-out vectors (1{,}890 / 810 configurations)\\
-DBMS & PostgreSQL 17.12 + pgvector 0.8.7 (\code{pgvector/pgvector:0.8.7-pg17})\\
-Indexes & B-tree on \code{similarity}; HNSW, $m=16$, \code{ef\_construction=64} (built in 19.4\,s)\\
-Sizes & heap 260\,MiB (TOAST 0), HNSW 260\,MiB, B-tree 2.2\,MiB\\
-HNSW query & \code{ef\_search=100}, \code{max\_scan\_tuples=20000}, iterative mode \code{relaxed\_order}\\
-Server & \code{shared\_buffers}=2\,GB, \code{work\_mem}=4\,MB, \code{jit}=off, 2 workers per gather\\
-Host & Intel Core i7-8700 (3.20\,GHz, 6 cores), 32\,GB RAM; Windows 10 (build 19045); PostgreSQL in Docker\\
-Client & Python 3.12, psycopg 3.3.8; one persistent session per method\\
-\bottomrule
-\end{tabular}
-\end{table}
+\textbf{Environment.} Measurements use a Windows 10 x86-64 host with 12 logical CPUs, Python 3.12.16 and psycopg
+3.3.8. Docker 29.3.1's Linux engine exposes 12 CPUs and 15.6\,GiB memory. PostgreSQL 17.12 and pgvector 0.8.7 store
+vectors inline; the heap and HNSW index each occupy about 260\,MiB. HNSW uses $m=16$,
+\code{ef\_construction=64}, \code{ef\_search=100}, \code{max\_scan\_tuples=20000}, and scan-memory multiplier 1.
+The server uses 2\,GB shared buffers, 4\,MB work memory and JIT off; planner cost constants remain unchanged.
+Statistics target 100, disabled autovacuum and hash checks keep statistics stable. Prepared statements are disabled.
 
-\textbf{Protocol.} One client issues queries sequentially to PostgreSQL in Docker on the same machine. Tables and
-indexes fit in the 2\,GB buffer pool and are prewarmed before each phase. After one untimed warm-up pass, five timed
-passes run over all configuration--method pairs in a fresh random order, so drift affects all methods equally. The
-calibration phase (37{,}800 timed executions) took 5.0\,min and the held-out phase (20{,}250) 2.5\,min, with no
-failed execution. Latency is measured in the client from submission to the last fetched row, so it includes the round
-trip and, for P1, the routing overhead.
+\textbf{Protocol and metrics.} Archived run \code{full-29757-1359} uses runner revision \code{d56f7f3}, before the
+code reorganization. One client issues queries sequentially in a seeded random method/configuration
+order, with one warm-up pass and five timed passes. Pages are prewarmed; 450 sampled EXPLAIN ANALYZE executions
+read zero shared blocks from disk. Plain EXPLAIN audits all 19,980 configuration/method plans with zero
+violations. Calibration/test record 75,600/24,300 timed executions with zero query errors, taking 812.8/164.1\,s.
+The median SELECT 1 round trip is 0.44--0.45\,ms.
 
-\subsection{Evaluation Metrics}
-\label{sec:metrics}
-The latency $\lambda_m(c)$ of method $m$ on configuration $c$ is the median of the five timed runs; we report its p50,
-p95 and mean over configurations. Recall@10 is the identifier overlap with the exact answer,
-$r_m(c)=|R_m(c)\cap G_k(c)|\,/\,\min(k,|E(c)|)$, and a query is \emph{complete} if it returns $\min(k,|E(c)|)$ rows.
-The quality targets are mean Recall@10 $\ge0.95$ and $\ge99\%$ complete queries. The estimation error is
-$(\Mhat-|E|)/|E|$. The \emph{Oracle} takes, per configuration, the faster of B1 and B2-iter in hindsight, without
-overhead or quality requirement; it is a latency floor, not a deployable method. P1's captured gain for a statistic
-$S$ is
-\begin{equation}
-\Gamma_S=\bigl(S(\text{best})-S(\text{P1})\bigr)\,/\,\bigl(S(\text{best})-S(\text{Oracle})\bigr),
-\label{eq:gain}
-\end{equation}
-where ``best'' is the fastest baseline meeting both quality targets on the same set of configurations.
+Per-configuration latency is the median of five end-to-end executions, followed by p50, p95 and mean across
+configurations. Each selectivity level has equal weight. Strict Recall@10 is $|R\cap G|/\min(k,|E|)$;
+completeness requires $|R|=\min(k,|E|)$. Overall intervals use 2,000 paired cluster-bootstrap resamples of query
+vectors, keeping each vector's nine filters together; per-level intervals use 1,000 resamples. The best primary baseline must meet the same quality
+targets on the same configuration set. All detailed per-level tables are retained with the run.
