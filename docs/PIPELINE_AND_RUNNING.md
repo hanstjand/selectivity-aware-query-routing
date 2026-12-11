@@ -251,8 +251,9 @@ P1 wins at every level. A run can finish successfully while a research success c
 Hardware and database statistics can change absolute latencies and the calibrated threshold.
 
 The four-page paper uses archived run `full-29757-1359`, collected before the code was reorganized.
-Its saved analysis includes sensitivity variants and bootstrap intervals. The current runner uses the
-simplified protocol above; see [the report notes](../report/README.md) before replacing the paper's results.
+Its saved analysis includes sensitivity variants and bootstrap intervals; the current runner produces
+the same analyses with `configs/full.yaml`. A new run gives slightly different absolute timings and
+threshold; see [the report notes](../report/README.md) before replacing the paper's results.
 
 ## 9. Run individual stages instead of `all`
 

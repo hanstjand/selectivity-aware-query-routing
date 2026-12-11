@@ -12,6 +12,7 @@ from pgvector.psycopg import register_vector
 from .config import connection_string
 
 BASELINES = ("B1", "B2-plain", "B2-iter", "B3")
+SUPPLEMENTARY = ("B3+iter",)  # reported, never a candidate for the best baseline
 PRED_PLAIN = "similarity BETWEEN %(lo)s AND %(hi)s"
 # This equivalent expression prevents the B-tree from taking over a forced HNSW query.
 PRED_NOSARG = "(similarity + 0.0::float8) BETWEEN %(lo)s AND %(hi)s"
@@ -33,23 +34,47 @@ def connect(database, settings=None, dbname=None, register=True):
     return conn
 
 
-def method_settings(cfg):
-    common = {
-        "hnsw.ef_search": str(cfg.hnsw.ef_search),
-        "hnsw.max_scan_tuples": str(cfg.hnsw.max_scan_tuples),
-        "hnsw.scan_mem_multiplier": str(float(cfg.hnsw.scan_mem_multiplier)),
-        "hnsw.iterative_scan": "off",
-    }
-    return {
+def method_settings(cfg, ef_search=None, include_supplementary=False, include_sensitivity=False):
+    """Session settings per method.
+
+    `ef_search` overrides the configured value for every method (used when the recall guard triggers).
+    B3+iter (supplementary) and the calibration-only HNSW variants are added only when asked for.
+    """
+    ef = cfg.hnsw.ef_search if ef_search is None else ef_search
+
+    def hnsw(ef_value, mode, max_scan_tuples=None):
+        return {
+            "hnsw.ef_search": str(ef_value),
+            "hnsw.max_scan_tuples": str(cfg.hnsw.max_scan_tuples if max_scan_tuples is None else max_scan_tuples),
+            "hnsw.scan_mem_multiplier": str(float(cfg.hnsw.scan_mem_multiplier)),
+            "hnsw.iterative_scan": mode,
+        }
+
+    common = hnsw(ef, "off")
+    settings = {
         "B1": {**common, "enable_indexscan": "off"},
         "B2-plain": {**common, "enable_seqscan": "off"},
         "B2-iter": {**common, "enable_seqscan": "off", "hnsw.iterative_scan": "relaxed_order"},
         "B3": common,
     }
+    if include_supplementary:
+        settings["B3+iter"] = hnsw(ef, "relaxed_order")
+    if include_sensitivity:
+        for variant in cfg.sensitivity:
+            settings[variant.name] = {
+                "enable_seqscan": "off",
+                **hnsw(
+                    variant.ef_search or ef,
+                    variant.iterative_scan or "relaxed_order",
+                    variant.max_scan_tuples,
+                ),
+            }
+    return settings
 
 
 def query_sql(method, table, k):
-    predicate = PRED_NOSARG if method in ("B2-plain", "B2-iter") else PRED_PLAIN
+    # B2-plain, B2-iter and the B2-... sensitivity variants force HNSW through the rewritten predicate.
+    predicate = PRED_NOSARG if method.startswith("B2") else PRED_PLAIN
     return f"SELECT id FROM {table} WHERE {predicate} ORDER BY embedding <=> %(q)b LIMIT {int(k)}"
 
 

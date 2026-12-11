@@ -92,9 +92,14 @@ selectivity level, including failures. Oracle gain is `(best − P1) / (best −
 statistic. Mark it unavailable when no baseline qualifies or the denominator offers negligible
 headroom (below 10 µs or 1% of the best baseline, whichever is larger).
 
-The report contains the six method rows, success criteria, estimation errors, and six plots. The
-HNSW settings are fixed in advance; the current runner does not perform a sensitivity sweep, automatic
-HNSW tuning, or bootstrap analysis.
+The report contains the method rows (plus B3+iter when timed), success criteria, estimation errors, and
+the plots. HNSW settings are fixed in advance. `configs/full.yaml` also enables the paper's extras:
+four calibration-only HNSW variants (ef_search 40 and 200, strict ordering, max_scan_tuples 100,000),
+reported in `calibration_sensitivity_*.csv` and `hnsw_sensitivity.png` and never used to choose T; a
+pre-registered recall guard that raises ef_search from 100 to 200 for every method if B2-iter's
+calibration recall at the broadest level is below 0.95 (decided before T); the supplementary B3+iter on
+the test split; and paired query-vector bootstrap intervals (2,000 resamples overall, 1,000 per level) in
+`bootstrap_ci_test*.csv` and `latency_comparison_ci.csv`. `configs/smoke.yaml` leaves them off.
 
 The measurements in `results/full/` were taken on 25 November 2026 on a Windows 10 host (Intel Core i7-8700, 32 GB RAM) with PostgreSQL
 in Docker (`env/host_env.json`, `env/server_env.json`). Absolute timings depend on the host, cache
@@ -118,8 +123,9 @@ or database setup. Use a fresh run ID for another experiment; report generation 
 The current four-page paper uses `results/full-29757-1359/`, measured on 8 December 2026 with the runner
 at commit `d56f7f3`, before the seven-module reorganization. That archived protocol includes eight
 calibration methods and six timed test methods: 75,600 and 24,300 timed executions respectively.
-Its supplementary variants and bootstrap analysis are retained as saved evidence; the current runner
-uses four calibration baselines and five timed test methods. The Oracle is calculated, not timed.
+The current runner restores that protocol with `configs/full.yaml`: eight calibration methods (four
+baselines and four HNSW variants) and six timed test methods (four baselines, B3+iter and P1), the same
+75,600 and 24,300 timed executions. The Oracle is calculated, not timed.
 Overall archived intervals use 2,000 paired query-cluster resamples; per-level intervals use 1,000.
 
 The pre-reorganization audit reproduced all 2,700 ground-truth configurations, checked all 99,900 timed

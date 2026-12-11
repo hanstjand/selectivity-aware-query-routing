@@ -56,8 +56,9 @@ method at both p50 and p95. Per-level results, including the levels where P1 los
 [`results/full-29757-1359/report.md`](results/full-29757-1359/report.md).
 
 The [four-page paper](report/main.pdf) uses this archived December run, collected before the code
-reorganization. Its extra sensitivity and bootstrap analyses are saved with that run. The current runner
-uses the simplified protocol described below; see [measurement provenance](report/README.md).
+reorganization. The current runner implements the same protocol again: with `configs/full.yaml` it times
+the four calibration-only HNSW variants, applies the pre-registered recall guard, times the supplementary
+B3+iter on the test split, and writes bootstrap intervals. See [measurement provenance](report/README.md).
 
 ## Code
 

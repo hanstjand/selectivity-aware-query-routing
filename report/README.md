@@ -9,8 +9,8 @@ These experiments are not pooled.
 
 The paper's December measurements were collected with the runner at commit `d56f7f3`, before the module
 reorganization. That runner included calibration sensitivity variants, a supplementary planner variant and
-bootstrap analysis. The current seven-module runner measures four calibration baselines and five test methods
-(including P1), then computes an Oracle reference. It does not generate the archived run's extra analyses.
+bootstrap analysis. The current runner restores these with `configs/full.yaml`: four calibration-only HNSW
+variants, the recall guard, B3+iter on the test split, and bootstrap intervals, then computes an Oracle reference.
 The paper assets rebuild from the archived CSV inputs; a new run needs its protocol and narrative reviewed.
 
 ## What is included
