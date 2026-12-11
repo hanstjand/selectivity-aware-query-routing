@@ -34,6 +34,24 @@ hnsw:
   max_scan_tuples: 20000   # pgvector default
   scan_mem_multiplier: 1   # pgvector default
 
+# Pre-registered recall guard, decided before T: if B2-iter's mean strict Recall@10 at the broadest
+# selectivity is below min_recall on the calibration split, ef_search is raised to ef_search here for every method.
+guard:
+  ef_search: 200
+  min_recall: 0.95
+
+# Calibration-split-only HNSW sensitivity check (reported, never used to choose T).
+sensitivity:
+  - {name: B2-iter-ef40, ef_search: 40}
+  - {name: B2-iter-ef200, ef_search: 200}
+  - {name: B2-strict, iterative_scan: strict_order}
+  - {name: B2-iter-mst100k, max_scan_tuples: 100000}
+
+evaluation:
+  supplementary_b3_iter: true          # also time B3 with iterative scanning on the test split
+  bootstrap_resamples: 2000            # paired query-vector bootstrap, overall
+  bootstrap_resamples_per_level: 1000  # per selectivity level
+
 benchmark:
   warmup_passes: 1
   repetitions: 5

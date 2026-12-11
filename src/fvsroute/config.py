@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -23,6 +23,15 @@ class Config:
     results_dir: Path
     source_path: Path
     source_sha256: str
+    # Optional extras used by the paper's archived run (all off when absent from the YAML):
+    # calibration-only HNSW variants, the pre-registered recall guard, B3+iter and bootstrap intervals.
+    sensitivity: tuple = ()
+    guard: SimpleNamespace | None = None
+    evaluation: SimpleNamespace = field(
+        default_factory=lambda: SimpleNamespace(
+            supplementary_b3_iter=False, bootstrap_resamples=2000, bootstrap_resamples_per_level=1000
+        )
+    )
 
     @property
     def archive_path(self):
@@ -63,6 +72,33 @@ def load_config(path, run_id=None):
     if sections["benchmark"].repetitions < 1:
         raise ValueError("repetitions must be >= 1")
     paths = settings.get("paths", {})
+    sensitivity = tuple(
+        SimpleNamespace(
+            name=v["name"],
+            ef_search=v.get("ef_search"),
+            iterative_scan=v.get("iterative_scan"),
+            max_scan_tuples=v.get("max_scan_tuples"),
+        )
+        for v in settings.get("sensitivity") or ()
+    )
+    for variant in sensitivity:
+        # Variants force HNSW like B2, so their SQL uses the B2 predicate rewrite.
+        if not variant.name.startswith("B2-"):
+            raise ValueError(f"sensitivity variant {variant.name!r} must be named B2-...")
+    guard = SimpleNamespace(**settings["guard"]) if settings.get("guard") else None
+    if guard is not None and not any(
+        v.ef_search == guard.ef_search and v.iterative_scan in (None, "relaxed_order") and v.max_scan_tuples is None
+        for v in sensitivity
+    ):
+        raise ValueError("the recall guard needs a sensitivity variant with ef_search == guard.ef_search")
+    evaluation = SimpleNamespace(
+        **{
+            "supplementary_b3_iter": False,
+            "bootstrap_resamples": 2000,
+            "bootstrap_resamples_per_level": 1000,
+            **(settings.get("evaluation") or {}),
+        }
+    )
     return Config(
         run_id or settings["run_id"],
         settings["seed"],
@@ -71,6 +107,9 @@ def load_config(path, run_id=None):
         results_dir=root / paths.get("results_dir", "results"),
         source_path=path,
         source_sha256=hashlib.sha256(contents).hexdigest(),
+        sensitivity=sensitivity,
+        guard=guard,
+        evaluation=evaluation,
     )
 
 

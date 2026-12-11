@@ -128,6 +128,8 @@ def evaluate_executions(
             window = filters.loc[cid]
             n_eligible = int(window["n_eligible"])
             arr = np.asarray(ids_t, dtype=np.int64)
+            if ((arr < 0) | (arr >= len(values))).any():
+                raise ValueError(f"{cid}: returned IDs outside the dataset")
             in_filter = (values[arr] >= window["lo"]) & (values[arr] <= window["hi"])
             distances = (
                 1.0 - base_normed[arr] @ queries_normed[int(window["query_id"])] if arr.size else np.empty(0)
@@ -158,6 +160,8 @@ def evaluate_executions(
 
 def per_config(evaluated: pd.DataFrame, workload: pd.DataFrame) -> pd.DataFrame:
     """One row per (config, method): median latency over timed reps and quality metrics."""
+    if not evaluated["filter_ok"].all():
+        raise ValueError("a search returned IDs outside its metadata filter")
     ev = evaluated.copy()
     ev["latency_ms"] = ev["latency_ns"] / 1e6
     ev["ids_key"] = ev["ids"].map(lambda x: tuple(x) if x is not None else ())
@@ -264,11 +268,97 @@ def gain_captured(
     return (s_best - s_p1) / denom, ""
 
 
+def calibration_input_hash(measurements):
+    """Fingerprint the calibration values that determine the frozen threshold."""
+    columns = ["config_id", "method", "latency_ms_median", "recall", "complete", "split"]
+    rows = measurements[columns].sort_values(["config_id", "method"]).reset_index(drop=True)
+    return data.frame_sha256(rows)
+
+
+def ensure_heldout_not_started(cfg):
+    """A held-out attempt locks this run, including an interrupted attempt."""
+    test = cfg.run_dir / "test"
+    if any((test / name).exists() for name in ("started.json", "raw.parquet", "phase_meta.json")):
+        raise RuntimeError("held-out evaluation already started; use a new --run-id")
+
+
+def recall_guard(cfg, measurements):
+    """Pre-registered guard, decided before T is chosen.
+
+    If B2-iter's mean strict Recall@10 at the broadest selectivity is below `guard.min_recall`, ef_search is
+    raised to `guard.ef_search` for every method and the matching calibration-only variant supplies the
+    B2-iter measurements. Returns (guard record or None, HNSW arm to use, ef_search to freeze).
+    """
+    if cfg.guard is None:
+        return None, "B2-iter", cfg.hnsw.ef_search
+    broadest = measurements["level_idx"].max()
+    broad = measurements[(measurements["method"] == "B2-iter") & (measurements["level_idx"] == broadest)]
+    recall = float(np.nanmean(broad["recall"]))
+    triggered = recall < cfg.guard.min_recall
+    source = "B2-iter"
+    if triggered:
+        source = next(
+            v.name
+            for v in cfg.sensitivity
+            if v.ef_search == cfg.guard.ef_search
+            and v.iterative_scan in (None, "relaxed_order")
+            and v.max_scan_tuples is None
+        )
+    record = {
+        "broadest_level_idx": int(broadest),
+        "b2iter_mean_recall_at_broadest": recall,
+        "threshold": cfg.guard.min_recall,
+        "triggered": bool(triggered),
+        "hnsw_measurements_from": source,
+    }
+    return record, source, cfg.guard.ef_search if triggered else cfg.hnsw.ef_search
+
+
+def cluster_bootstrap(pc, methods, reference, n_resamples, seed):
+    """95% percentile intervals, resampling query vectors so each vector's filters move together.
+
+    Returns one row per method and statistic, plus `reference - method` paired differences.
+    All methods must cover the same configurations.
+    """
+    lat = pc.pivot(index="config_id", columns="method", values="latency_ms_median")[methods]
+    rec = pc.pivot(index="config_id", columns="method", values="recall")[methods]
+    com = pc.pivot(index="config_id", columns="method", values="complete")[methods]
+    query = pc.drop_duplicates("config_id").set_index("config_id").loc[lat.index, "query_id"].to_numpy()
+    L, R, C = lat.to_numpy(float), rec.to_numpy(float), com.to_numpy(float)
+    groups = [np.flatnonzero(query == q) for q in np.unique(query)]
+    rng = np.random.default_rng(seed)
+    samples = {name: [] for name in ("p50_ms", "p95_ms", "mean_ms", "recall", "completeness")}
+    for _ in range(n_resamples):
+        pick = np.concatenate([groups[i] for i in rng.integers(0, len(groups), len(groups))])
+        samples["p50_ms"].append(np.percentile(L[pick], 50, axis=0))
+        samples["p95_ms"].append(np.percentile(L[pick], 95, axis=0))
+        samples["mean_ms"].append(L[pick].mean(axis=0))
+        samples["recall"].append(np.nanmean(R[pick], axis=0))
+        samples["completeness"].append(C[pick].mean(axis=0))
+    ref = methods.index(reference) if reference in methods else None
+    rows = []
+    for stat, values in samples.items():
+        a = np.vstack(values)
+        for j, method in enumerate(methods):
+            low, high = np.percentile(a[:, j], [2.5, 97.5])
+            rows.append({"method": method, "stat": stat, "ci_low": low, "ci_high": high, "kind": "value"})
+            if ref is not None and j != ref:
+                low, high = np.percentile(a[:, ref] - a[:, j], [2.5, 97.5])
+                rows.append(
+                    {"method": f"{reference} - {method}", "stat": stat, "ci_low": low, "ci_high": high,
+                     "kind": "difference"}
+                )
+    return pd.DataFrame(rows)
+
+
 def calibrate(cfg, measurements, estimates, overhead_ns, stats_sha):
     if (measurements["split"] != "calibration").any():
         raise ValueError("calibration received held-out test rows")
     groups = {name: rows.set_index("config_id") for name, rows in measurements.groupby("method", sort=False)}
-    exact, hnsw = groups["B1"], groups["B2-iter"]
+    guard, hnsw_source, ef_search = recall_guard(cfg, measurements)
+    if hnsw_source not in groups:
+        raise ValueError(f"the recall guard needs calibration measurements for {hnsw_source}")
+    exact, hnsw = groups["B1"], groups[hnsw_source]
     arms = pd.DataFrame(
         {
             "lat_B1": exact["latency_ms_median"],
@@ -295,9 +385,13 @@ def calibrate(cfg, measurements, estimates, overhead_ns, stats_sha):
     if feasible.empty:
         raise RuntimeError("no threshold meets the calibration quality targets")
     best = feasible.sort_values(["mean_ms", "p95_ms", "neg_T"]).iloc[0]
+    # Reported only: the threshold a p95 objective would have picked (it need not match the mean-optimal one).
+    best_p95 = feasible.sort_values(["p95_ms", "mean_ms", "neg_T"]).iloc[0]
     frozen = {
         "threshold_T": float(best["T"]),
-        "hnsw": vars(cfg.hnsw),
+        "p95_optimal_feasible_T": float(best_p95["T"]),
+        "hnsw": {**vars(cfg.hnsw), "ef_search": ef_search},
+        "guard": guard,
         "constraints": vars(cfg.calibration),
         "calibration_at_T": {
             key: float(best[key])
@@ -312,6 +406,7 @@ def calibrate(cfg, measurements, estimates, overhead_ns, stats_sha):
         },
         "stats_snapshot_sha256": stats_sha,
         "config_sha256": cfg.source_sha256,
+        "calibration_input_sha256": calibration_input_hash(measurements),
         "routing_overhead_ns": overhead_ns,
         "frozen_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
@@ -350,6 +445,7 @@ def evaluate_phase(cfg, phase, prepared=None):
 
 
 def step_calibrate(cfg):
+    ensure_heldout_not_started(cfg)
     prepared = prepare.load_processed(cfg)
     measurements = pd.read_parquet(cfg.run_dir / "calibration/per_config.parquet")
     snapshot = json.loads((cfg.run_dir / "env/stats_snapshot.json").read_text())
@@ -369,11 +465,12 @@ def step_calibrate(cfg):
 def step_bench(cfg, phase):
     if phase not in ("calibration", "test"):
         raise ValueError("phase must be calibration or test")
+    ensure_heldout_not_started(cfg)
     prepared = prepare.load_processed(cfg)
     workload = prepared.workload[prepared.workload["split"] == phase].reset_index(drop=True)
     snapshot = json.loads((cfg.run_dir / "env/stats_snapshot.json").read_text())
     stats = search.cache_stats(snapshot)
-    threshold = None
+    threshold, frozen_ef = None, None
     if phase == "test":
         frozen = json.loads((cfg.run_dir / "calibration/frozen_router.json").read_text())
         if frozen["config_sha256"] != cfg.source_sha256 or frozen[
@@ -381,23 +478,38 @@ def step_bench(cfg, phase):
         ] != search.stats_hash(snapshot):
             raise RuntimeError("configuration or statistics changed after calibration")
         threshold = frozen["threshold_T"]
+        frozen_ef = frozen["hnsw"]["ef_search"]  # raised for every method if the recall guard triggered
+        measurements = pd.read_parquet(cfg.run_dir / "calibration/per_config.parquet")
+        if frozen.get("calibration_input_sha256") != calibration_input_hash(measurements):
+            raise RuntimeError("calibration inputs changed or lack a frozen hash; use a new --run-id")
     output = cfg.run_dir / phase
     if (output / "raw.parquet").exists():
         raise RuntimeError("this phase already has measurements; use a new --run-id for a rerun")
     output.mkdir(parents=True, exist_ok=True)
-    settings = search.method_settings(cfg)
-    methods = list(search.BASELINES) + (["P1"] if phase == "test" else [])
+    if phase == "test":
+        # Reserve the attempt before opening sessions or executing held-out queries.
+        with (output / "started.json").open("x", encoding="utf-8") as marker:
+            json.dump({"started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, marker)
+    # Calibration also times the HNSW sensitivity variants; test also times the supplementary B3+iter.
+    settings = search.method_settings(
+        cfg,
+        frozen_ef,
+        include_supplementary=phase == "test" and cfg.evaluation.supplementary_b3_iter,
+        include_sensitivity=phase == "calibration",
+    )
+    timed_methods = list(settings)
+    methods = timed_methods + (["P1"] if phase == "test" else [])
     vectors = {key: Vector(value) for key, value in prepared.queries.items()}
     rows_by_id = {row.config_id: row for row in workload.itertuples(index=False)}
     connections = {}
     start_phase = time.time()
     try:
-        for method in search.BASELINES:
+        for method in timed_methods:
             connections[method] = search.connect(cfg.database, settings[method])
         cursors = {method: conn.cursor() for method, conn in connections.items()}
         sql = {
             method: search.query_sql(method, cfg.database.table, cfg.workload.k)
-            for method in search.BASELINES
+            for method in timed_methods
         }
         control = connections["B3"]
         expected = json.loads((cfg.run_dir / "env/db_setup.json").read_text())["stats_fingerprint"]

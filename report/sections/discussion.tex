@@ -1,14 +1,18 @@
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-Routing works here because the weak regimes of the fixed strategies lie at opposite ends of the selectivity axis:
-exact search is slow when many rows qualify, iterative HNSW when few do, and single-pass HNSW is incomplete below about
-25\%. A router only needs to know on which side of the crossover a query falls, and PostgreSQL's histograms answer that
-with errors of a few percent. The default planner fails for a different reason: its cost model assumes an index scan
-returns every qualifying row, so it picks single-pass HNSW from 2\% upwards and returns incomplete results. The
-hypothesis that exact search wins for few qualifying rows and HNSW for many is supported, with a crossover between
-2{,}000 and 5{,}000 of 100{,}000 rows.
+The aggregate benefit comes from adapting to selectivity: each fixed strategy has a slow or incomplete regime.
+It does not require the router to beat the best method within each regime. However, a row-count threshold cannot
+observe vector/filter correlation or per-query HNSW difficulty. The calibration objective is nearly flat:
+feasible thresholds from 2,092 to 4,909 are within 1\% of the best mean. Selecting a mean-optimal threshold can
+accept a worse tail near 5\%. A tight-loop estimate/decision costs 1.5\,$\mu$s at the median; the live median is
+9.8\,$\mu$s, included in P1's latency. Broader-filter losses show that overhead and fixed HNSW choices still
+matter even where quality is adequate.
 
-The results come from one dataset, one numeric attribute and range predicates, measured on one machine with a warm
-cache and a single client. Concurrent and cold-cache workloads, data updates, and other HNSW settings were not
-studied, and the threshold must be recalibrated for other hardware or data.
+The study uses one dataset, one numeric attribute, static data, one Windows/Docker host, warm cache and a
+sequential client. Cold-cache, concurrent, categorical and multi-attribute workloads may change both cost curves.
+A 100-bucket histogram also limits narrow-filter precision. The threshold depends on hardware, settings and
+statistics; it is not a universal 4,724-row rule. The historical Apple M4 run remains archived separately and is
+not pooled with these measurements. Although this rerun uses the same seeded workload and split as that earlier
+experiment, the threshold was calibrated only on its calibration portion; it is not a new independent query
+sample. The 90 held-out query vectors and bootstrap intervals limit the conclusions.

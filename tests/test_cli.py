@@ -7,6 +7,7 @@ from fvsroute import main as cli, benchmark, prepare, report
 
 def record_steps(monkeypatch, fail_at=None):
     calls = []
+    monkeypatch.setattr(benchmark, "ensure_heldout_not_started", lambda cfg: None)
 
     def record(name, phase=None):
         calls.append((name, phase))

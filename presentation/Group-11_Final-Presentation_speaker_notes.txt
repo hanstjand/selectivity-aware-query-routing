@@ -1,0 +1,153 @@
+SLIDE 1: Title
+Presenter: Person 1
+
+Hi, we're Group 11. Our project is about filtered vector search in PostgreSQL with pgvector. A filtered top-k query can filter first and compute exact distances, or walk the HNSW index and throw away rows that fail the filter. We built a small router that picks one of the two using statistics PostgreSQL already keeps, and we tested it once on query vectors it had never seen.
+
+Sources: report/main.tex
+
+SLIDE 2: The problem
+Presenter: Person 1
+
+Each item has an embedding and a numeric attribute a. The query asks for the top ten by cosine distance, but only among rows whose attribute falls in a range from l to u. PostgreSQL has two ways to run that. It can filter first and compute exact distances, which gets expensive when many rows qualify. Or it can walk the HNSW graph and discard candidates that fail the filter. With a narrow filter that path can return fewer than ten rows. Iterative scans keep walking, but scan and memory limits still apply. You can see it in our numbers: exact search goes from 1.199 to 26.030 ms, and iterative HNSW goes from 35.916 down to 2.503 ms.
+
+Sources: report/sections/introduction.tex; report/sections/proposed_method.tex; report/sections/results.tex
+
+SLIDE 3: Related work
+Presenter: Person 1
+
+This is the related work from our proposal. HNSW, by Malkov and Yashunin, is the graph index for approximate nearest-neighbour search, and it's the approximate plan we test. Filtered-DiskANN and ACORN solve filtering by building new filter-aware indexes. That's our motivation, but we don't build a new index. Li et al. and Amanbayev et al. benchmark filtering across selectivity, including pgvector. We borrow their selectivity sweep and use the planner as a baseline. The pgvector and PostgreSQL docs describe post-filtering, iterative scans and planner statistics, which give us the B2 settings and our row estimator. The gap: PostgreSQL's optimizer is cost-aware but recall-blind. So our contribution is a reproducible test of a small, recall-calibrated router, not a new index.
+
+Sources: report/sections/introduction.tex; report/references.bib
+
+SLIDE 4: Research questions
+Presenter: Person 1
+
+We asked three questions. How does selectivity affect exact and HNSW search? Can routing cut latency while keeping mean Recall@10 at 0.95 or more and completeness at 99 percent or more? And where does it lose? Our hypothesis was that exact search wins when few rows match and iterative HNSW wins when many do. For latency, P1 is compared with the best primary baseline that meets the same quality targets on the same configurations. We also measure how much of the Oracle's gain P1 captures.
+
+Sources: report/sections/introduction.tex; report/sections/experimental_setup.tex; report/sections/results.tex
+
+SLIDE 5: Methods we compare
+Presenter: Person 1
+
+B1 disables index scans, which rules out HNSW, so PostgreSQL uses a B-tree bitmap or a sequential scan and ranks the eligible rows exactly. For B2 we force HNSW by writing the filter as a plus zero, which stops B-tree access, and we disable sequential scans. B2-plain and B2-iter differ only in iterative mode: off versus relaxed order. B3 is the unmodified SQL with PostgreSQL's own plan. P1 is our router, B4 in the proposal, and it picks B1 or B2-iter. The Oracle takes the faster of B1 and B2-iter afterwards. B3 plus iter is supplementary and not part of the main comparison.
+
+Sources: report/sections/proposed_method.tex; report/sections/results.tex
+
+SLIDE 6: How the router works
+Presenter: Person 2
+
+The router only needs an estimate of how many rows match. After ANALYZE it caches the table's row estimate, the equi-depth histogram, the most common values with their frequencies, and the null fraction. For a range it adds the common-value mass to the interpolated histogram fraction, which gives M hat. That needs no SQL per query. If M hat is at most T we run exact search, otherwise iterative HNSW. The timer starts before the estimate and stops after the results are fetched, so the overhead is part of P1's latency: 9.8 microseconds live, 1.5 in a tight loop. Our estimate is very close to PostgreSQL's own, with a median relative difference of 0.025 percent.
+
+Sources: report/sections/proposed_method.tex; report/sections/results.tex; report/sections/discussion.tex
+
+SLIDE 7: Choosing the threshold T
+Presenter: Person 2
+
+T is chosen offline, on the calibration split only. For each candidate threshold we simulate the router from the measured per-configuration medians of the two arms, plus the measured routing overhead. The candidates are zero, infinity, and the geometric midpoints between distinct positive row estimates. We take the lowest mean latency that still meets the recall and completeness targets, and ties go to the lower p95, then the larger T. That gives 4,724 rows. The curve is nearly flat: anything from 2,092 to 4,909 is within 1 percent of the best mean. If we had optimised p95 instead, T would have been 3,088. Then we froze T, the settings and the input hashes, and ran the test split once.
+
+Sources: results/full-29757-1359/figures/calibration_curve.png; report/sections/proposed_method.tex; report/sections/results.tex; report/sections/discussion.tex
+
+SLIDE 8: Setup
+Presenter: Person 2
+
+The data is Qdrant's public laion-small-clip benchmark: 100,000 vectors with 512 dimensions. We filter on the payload's CLIP image-text similarity score. For each of 300 query vectors we made range filters for nine selectivities, from 0.1 to 90 percent, so 2,700 configurations with k equal to ten. We split by query vector, 210 for calibration and 90 for testing. Ground truth is exact filtered top-k in NumPy. Everything ran on one Windows 10 machine with 12 logical CPUs, PostgreSQL 17.12 and pgvector 0.8.7 in Docker, with planner cost constants left unchanged.
+
+Sources: report/sections/experimental_setup.tex
+
+SLIDE 9: How we measured
+Presenter: Person 2
+
+One client sends the queries one at a time, in a seeded random order of method and configuration, with one warm-up pass and five timed passes. A configuration's latency is the median of its five end-to-end runs, and then we take p50, p95 and the mean across configurations, with every selectivity level weighted the same. Pages were prewarmed, and 450 sampled EXPLAIN ANALYZE runs read nothing from disk. Plain EXPLAIN checked all 19,980 plans with zero violations. For confidence intervals we resample query vectors and keep each vector's nine filters together.
+
+Sources: report/sections/experimental_setup.tex
+
+SLIDE 10: Row estimates
+Presenter: Person 2
+
+The router is only as good as its row estimate. The histogram estimate is off by 11.2 percent on average at 0.1 percent selectivity, 1.95 percent at 5 percent, and 0.114 percent at 90 percent. Compared with PostgreSQL's own estimate, the median relative difference is 0.025 percent. The errors mainly matter near the crossover. One limit: a 100-bucket histogram can't be very precise for narrow filters.
+
+Sources: results/full-29757-1359/figures/estimated_vs_actual_rows.png; report/sections/results.tex; report/sections/discussion.tex
+
+SLIDE 11: Overall results (test split)
+Presenter: Person 3
+
+This is Table 1 from the paper. Start with quality. Of the four primary baselines, only B1 and B2-iter meet both targets. B2-plain and B3 are fast, but they're complete for only 39.5 and 72.8 percent of configurations. P1 has a median of 2.442 ms against B2-iter's 4.384, and a p95 of 5.171 against B1's 26.064. Both paired intervals exclude zero. Its mean is 2.713 ms against 10.366. B3 plus iter nearly ties P1's median, but its p95 is 8.210 ms, 58.8 percent higher.
+
+Sources: report/generated/overall_table.tex; report/generated/metrics.tex; report/sections/results.tex
+
+SLIDE 12: Overall latency by method
+Presenter: Person 3
+
+The same table as bars. Of the baselines that meet quality, B1 has a p95 of 26.064 ms and B2-iter 36.339 ms. P1's p95 is 5.171 ms, next to the Oracle's 5.172. On the median it's 2.442 against 2.440. B2-plain and B3 are lower, but they don't meet the quality targets, so they don't count as the best baseline. The best baseline has to meet the same quality targets on the same configurations.
+
+Sources: results/full-29757-1359/figures/p1_vs_baselines_overall.png; report/generated/overall_table.tex; report/sections/results.tex
+
+SLIDE 13: Latency vs selectivity (RQ1)
+Presenter: Person 3
+
+Figure 1 from the paper, which answers RQ1. Each point is 90 configurations. Exact search goes from 1.199 ms at 0.1 percent to 26.030 ms at 90 percent. Iterative HNSW goes the other way, from 35.916 down to 2.503. At 2 percent exact search is faster, 3.369 against 6.865 ms. At 5 percent it flips, 6.468 against 4.347. So the two cross between 2 and 5 percent, which supports our hypothesis, and P1 stays out of both slow regions.
+
+Sources: report/figures/latency_vs_selectivity.pdf; report/sections/results.tex
+
+SLIDE 14: Median and tail, up close
+Presenter: Person 3
+
+Same data, one statistic per chart: median on the left, p95 on the right. The paper's point holds on both: exact and iterative HNSW cross between 2 and 5 percent. The one tail result to remember is at 5 percent, where P1's p95 is 8.117 ms against B1's 6.726, with an interval that includes zero. So this run doesn't establish that loss statistically. On the median side, at 2 percent exact search takes 3.369 ms and iterative HNSW 6.865, and at 5 percent it's 6.468 against 4.347.
+
+Sources: results/full-29757-1359/figures/latency_p50_vs_selectivity.png; results/full-29757-1359/figures/latency_p95_vs_selectivity.png; report/sections/results.tex
+
+SLIDE 15: Quality vs selectivity
+Presenter: Person 3
+
+Figure 2, quality. The dashed lines are the targets, recall 0.95 and completeness 0.99. B2-plain is complete for only 39.5 percent of configurations. B3 picks non-iterative HNSW from 2 percent on, and there its completeness is zero even though it's fast. Even iterative HNSW misses at 0.1 percent: recall 0.846 and 95.6 percent complete. P1 meets both targets at every level.
+
+Sources: report/figures/quality_vs_selectivity.pdf; report/sections/results.tex
+
+SLIDE 16: Recall and completeness, up close
+Presenter: Person 3
+
+Recall and completeness on separate charts. Same message as Figure 2: P1 meets both targets at every level, and iterative scanning alone is still incomplete at 0.1 percent. Overall, P1's mean strict recall is 0.9905 with 100 percent completeness, while B2-iter has 0.9679 and 99.5 percent, and B3 0.8275 and 72.8 percent.
+
+Sources: results/full-29757-1359/figures/recall_vs_selectivity.png; results/full-29757-1359/figures/completeness_vs_selectivity.png; report/sections/results.tex
+
+SLIDE 17: Latency distribution
+Presenter: Person 3
+
+All test configurations in one distribution. The numbers to read with it are from Table 1: P1's p50 and p95 are 2.442 and 5.171 ms, almost the same as the Oracle. B1 and B2-iter have p95s of 26.064 and 36.339. B2-plain and B3 are faster, but they're complete for only 39.5 and 72.8 percent of configurations. The mean tells the same story: 2.713 ms for P1 against 10.366 ms for the best baseline that meets quality. That closes the results part. Next, how close P1 gets to the Oracle.
+
+Sources: results/full-29757-1359/figures/latency_cdf.png; report/generated/overall_table.tex; report/sections/results.tex
+
+SLIDE 18: P1 vs the Oracle (RQ2)
+Presenter: Person 4
+
+The Oracle takes the faster measured median of B1 and B2-iter for each configuration. It ignores quality and routing cost, so it's a hindsight reference. P1 sends every test configuration up to 2 percent to exact search, everything from 10 percent up to iterative HNSW, and 4 of 90 at 5 percent to exact search. It agrees with the Oracle's choice on 98.1 percent of configurations and captures 99.9, 100.0 and 99.4 percent of its p50, p95 and mean gain. P1 is timed separately, so its p95 can come out about 0.001 ms below the Oracle's through noise.
+
+Sources: results/full-29757-1359/figures/p1_vs_oracle_by_level.png; report/generated/metrics.tex; report/sections/results.tex
+
+SLIDE 19: Results per selectivity level (RQ3)
+Presenter: Person 4
+
+Overall success doesn't mean success at every level. Under the strict rule, none of the nine levels passes both latency comparisons. The median passes only at 2 and 10 percent, and the p95 only at 0.5 and 1 percent. This is Table 2 from the paper: five losses where the interval excludes zero, at 0.1, 50 and 90 percent. At 50 and 90 percent, B3 already returns complete, high-recall results faster than P1. At 5 percent the p95 is 8.117 against B1's 6.726 ms, but that interval includes zero, so this run doesn't establish the loss.
+
+Sources: report/generated/negative_table.tex; report/sections/results.tex
+
+SLIDE 20: HNSW parameter check
+Presenter: Person 4
+
+Could we just tune HNSW instead? The HNSW parameters were fixed before tuning: m 16, ef construction 64, ef search 100. Four calibration-only variants check search width, ordering and scan limits; this figure shows them. There was also a predefined recall guard for broad filters that could raise ef search from 100 to 200. It didn't trigger.
+
+Sources: results/full-29757-1359/figures/hnsw_sensitivity.png; report/sections/proposed_method.tex; report/sections/experimental_setup.tex
+
+SLIDE 21: Discussion and limitations
+Presenter: Person 4
+
+The overall gain comes from adapting to selectivity: each fixed strategy has a region where it's slow or incomplete, and the router doesn't need to beat the best method inside each region. The limits are real, though. A row-count threshold can't see correlation between the vectors and the filter, or how hard a single query is for HNSW. The calibration objective is nearly flat, so a mean-optimal T can accept a worse tail near 5 percent. The losses at broad filters show that overhead and fixed HNSW choices still matter. And this is one dataset, one numeric attribute, one host, warm cache and one client, with 90 test vectors. The 4,724-row threshold is not a universal rule.
+
+Sources: report/sections/discussion.tex
+
+SLIDE 22: Conclusion
+Presenter: Person 4
+
+To wrap up. For RQ1, exact and iterative HNSW cross between 2 and 5 percent, which supports our hypothesis. For RQ2, a router that uses only cached statistics meets the overall targets: recall 0.9905, 100 percent complete, and a p50 and p95 of 2.442 and 5.171 ms, without changing the database engine or indexes. For RQ3, no single level passes both strict latency comparisons, and there are measurable losses for very narrow and broad filters. That's the limit of one threshold. Next we'd test new datasets, filter correlations and concurrent workloads, and calibrate for tail latency or quality-aware plan costs directly. Thanks, happy to take questions.
+
+Sources: report/sections/conclusion.tex; report/main.tex

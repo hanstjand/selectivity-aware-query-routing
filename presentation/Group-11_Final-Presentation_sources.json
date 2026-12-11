@@ -1,0 +1,187 @@
+[
+ {
+  "slide": 1,
+  "title": "Title",
+  "sources": [
+   "report/main.tex"
+  ]
+ },
+ {
+  "slide": 2,
+  "title": "The problem",
+  "sources": [
+   "report/sections/introduction.tex",
+   "report/sections/proposed_method.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 3,
+  "title": "Related work",
+  "sources": [
+   "report/sections/introduction.tex",
+   "report/references.bib"
+  ]
+ },
+ {
+  "slide": 4,
+  "title": "Research questions",
+  "sources": [
+   "report/sections/introduction.tex",
+   "report/sections/experimental_setup.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 5,
+  "title": "Methods we compare",
+  "sources": [
+   "report/sections/proposed_method.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 6,
+  "title": "How the router works",
+  "sources": [
+   "report/sections/proposed_method.tex",
+   "report/sections/results.tex",
+   "report/sections/discussion.tex"
+  ]
+ },
+ {
+  "slide": 7,
+  "title": "Choosing the threshold T",
+  "sources": [
+   "results/full-29757-1359/figures/calibration_curve.png",
+   "report/sections/proposed_method.tex",
+   "report/sections/results.tex",
+   "report/sections/discussion.tex"
+  ]
+ },
+ {
+  "slide": 8,
+  "title": "Setup",
+  "sources": [
+   "report/sections/experimental_setup.tex"
+  ]
+ },
+ {
+  "slide": 9,
+  "title": "How we measured",
+  "sources": [
+   "report/sections/experimental_setup.tex"
+  ]
+ },
+ {
+  "slide": 10,
+  "title": "Row estimates",
+  "sources": [
+   "results/full-29757-1359/figures/estimated_vs_actual_rows.png",
+   "report/sections/results.tex",
+   "report/sections/discussion.tex"
+  ]
+ },
+ {
+  "slide": 11,
+  "title": "Overall results (test split)",
+  "sources": [
+   "report/generated/overall_table.tex",
+   "report/generated/metrics.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 12,
+  "title": "Overall latency by method",
+  "sources": [
+   "results/full-29757-1359/figures/p1_vs_baselines_overall.png",
+   "report/generated/overall_table.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 13,
+  "title": "Latency vs selectivity (RQ1)",
+  "sources": [
+   "report/figures/latency_vs_selectivity.pdf",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 14,
+  "title": "Median and tail, up close",
+  "sources": [
+   "results/full-29757-1359/figures/latency_p50_vs_selectivity.png",
+   "results/full-29757-1359/figures/latency_p95_vs_selectivity.png",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 15,
+  "title": "Quality vs selectivity",
+  "sources": [
+   "report/figures/quality_vs_selectivity.pdf",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 16,
+  "title": "Recall and completeness, up close",
+  "sources": [
+   "results/full-29757-1359/figures/recall_vs_selectivity.png",
+   "results/full-29757-1359/figures/completeness_vs_selectivity.png",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 17,
+  "title": "Latency distribution",
+  "sources": [
+   "results/full-29757-1359/figures/latency_cdf.png",
+   "report/generated/overall_table.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 18,
+  "title": "P1 vs the Oracle (RQ2)",
+  "sources": [
+   "results/full-29757-1359/figures/p1_vs_oracle_by_level.png",
+   "report/generated/metrics.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 19,
+  "title": "Results per selectivity level (RQ3)",
+  "sources": [
+   "report/generated/negative_table.tex",
+   "report/sections/results.tex"
+  ]
+ },
+ {
+  "slide": 20,
+  "title": "HNSW parameter check",
+  "sources": [
+   "results/full-29757-1359/figures/hnsw_sensitivity.png",
+   "report/sections/proposed_method.tex",
+   "report/sections/experimental_setup.tex"
+  ]
+ },
+ {
+  "slide": 21,
+  "title": "Discussion and limitations",
+  "sources": [
+   "report/sections/discussion.tex"
+  ]
+ },
+ {
+  "slide": 22,
+  "title": "Conclusion",
+  "sources": [
+   "report/sections/conclusion.tex",
+   "report/main.tex"
+  ]
+ }
+]

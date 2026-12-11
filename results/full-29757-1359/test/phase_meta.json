@@ -1,0 +1,70 @@
+{
+ "phase": "test",
+ "started_at": "2026-12-08T21:11:41+0800",
+ "n_configs": 810,
+ "methods": [
+  "B1",
+  "B2-plain",
+  "B2-iter",
+  "B3",
+  "B3+iter",
+  "P1"
+ ],
+ "stats_fingerprint_start": "b9b3609668110333e4c9da5595d331ea8b513e59043393b4a219cab1d50a8486",
+ "prewarm_blocks": {
+  "items": 33344,
+  "items_similarity_btree": 276,
+  "items_embedding_hnsw": 33283,
+  "items_pkey": 276
+ },
+ "rtt_select1": {
+  "n": 300,
+  "p50_ms": 0.44120000000000004,
+  "p95_ms": 0.5771,
+  "mean_ms": 0.4667456666666667
+ },
+ "plan_audit_s": 3.667184829711914,
+ "plan_audit": {
+  "n": 4860,
+  "n_failed": 0
+ },
+ "explain_analyze_s": 1.8409202098846436,
+ "explain_analyze_n": 270,
+ "pass_durations_s": [
+  {
+   "pass": 0,
+   "timed": false,
+   "seconds": 26.265114545822144
+  },
+  {
+   "pass": 1,
+   "timed": true,
+   "seconds": 26.333860635757446
+  },
+  {
+   "pass": 2,
+   "timed": true,
+   "seconds": 26.367379188537598
+  },
+  {
+   "pass": 3,
+   "timed": true,
+   "seconds": 26.262966871261597
+  },
+  {
+   "pass": 4,
+   "timed": true,
+   "seconds": 26.288512229919434
+  },
+  {
+   "pass": 5,
+   "timed": true,
+   "seconds": 26.4399995803833
+  }
+ ],
+ "stats_fingerprint_end": "b9b3609668110333e4c9da5595d331ea8b513e59043393b4a219cab1d50a8486",
+ "n_executions": 24300,
+ "n_errors": 0,
+ "finished_at": "2026-12-08T21:14:25+0800",
+ "wall_clock_s": 164.06991505622864
+}

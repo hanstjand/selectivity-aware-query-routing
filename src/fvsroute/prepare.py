@@ -157,7 +157,9 @@ def step_prepare(cfg: Config) -> dict:
         raw.test_closest_scores[qids],
     )
     gate["min_required_mean_overlap"] = w.gt_gate_min_overlap
-    gate["passed"] = gate["mean_overlap"] >= w.gt_gate_min_overlap
+    gate["passed"] = (
+        gate["mean_overlap"] >= w.gt_gate_min_overlap and gate["mean_overlap_tie_aware"] == 1.0
+    )
     out = cfg.processed_dir
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "gt_vs_qdrant.json", gate)
@@ -306,6 +308,22 @@ def step_db_setup(cfg):
     return report
 
 
+def check_exact_result(ids, expected_ids, n_expected, values, lo, hi, base, query, kth_dist):
+    """Return (valid, near_tie), checking row validity before accepting distance ties."""
+    ids = np.asarray(ids, dtype=np.int64)
+    if len(ids) != n_expected or len(np.unique(ids)) != len(ids):
+        return False, False
+    if ((ids < 0) | (ids >= len(values))).any():
+        return False, False
+    if not ((values[ids] >= lo) & (values[ids] <= hi)).all():
+        return False, False
+    extra = np.array(sorted(set(ids) - set(expected_ids)), dtype=int)
+    if not len(extra):
+        return True, False
+    near_tie = bool(np.all(1.0 - base[extra] @ query <= kth_dist + data.TIE_EPS))
+    return near_tie, near_tie
+
+
 def step_verify(cfg):
     prepared = load_processed(cfg)
     base = data.normalize_rows(prepared.base(cfg))
@@ -345,16 +363,14 @@ def step_verify(cfg):
             checks["eligible_count_errors"] += int(count != row.n_eligible)
             params = {"lo": row.lo, "hi": row.hi, "q": prepared.queries[row.query_id]}
             result = search.execute(exact.cursor(), search.query_sql("B1", table, cfg.workload.k), params)
-            if len(result) != min(cfg.workload.k, row.n_eligible):
-                checks["unexplained_exact_errors"] += 1
-            extra = np.array(sorted(set(result) - set(truth.loc[row.config_id, "gt_ids"])), dtype=int)
-            if len(extra):
-                query = data.normalize_rows(prepared.queries[row.query_id][None])[0]
-                near_tie = np.all(
-                    1.0 - base[extra] @ query <= truth.loc[row.config_id, "gt_kth_dist"] + data.TIE_EPS
-                )
-                checks["exact_near_ties"] += int(near_tie)
-                checks["unexplained_exact_errors"] += int(not near_tie)
+            valid, near_tie = check_exact_result(
+                result, truth.loc[row.config_id, "gt_ids"], min(cfg.workload.k, row.n_eligible),
+                prepared.values, row.lo, row.hi, base,
+                data.normalize_rows(prepared.queries[row.query_id][None])[0],
+                truth.loc[row.config_id, "gt_kth_dist"],
+            )
+            checks["exact_near_ties"] += int(near_tie)
+            checks["unexplained_exact_errors"] += int(not valid)
             plan = conn.execute(
                 f"EXPLAIN (FORMAT JSON) SELECT id FROM {table} WHERE similarity BETWEEN %s AND %s",
                 (row.lo, row.hi),

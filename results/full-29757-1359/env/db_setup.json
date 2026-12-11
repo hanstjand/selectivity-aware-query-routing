@@ -1,0 +1,24 @@
+{
+ "load_s": 4.540834199870005,
+ "btree_build_s": 0.20683260005898774,
+ "hnsw_build_s": 18.390384400030598,
+ "vacuum_analyze_s": 0.2386165999341756,
+ "sizes": {
+  "heap_bytes": 273154048,
+  "toast_bytes": 0,
+  "btree_bytes": 2260992,
+  "hnsw_bytes": 272654336,
+  "pkey_bytes": 2260992,
+  "relpages": 33344,
+  "reltuples": 100000.0
+ },
+ "prewarm_blocks": {
+  "items": 33344,
+  "items_similarity_btree": 276,
+  "items_embedding_hnsw": 33283,
+  "items_pkey": 276
+ },
+ "stats_fingerprint": "b9b3609668110333e4c9da5595d331ea8b513e59043393b4a219cab1d50a8486",
+ "rows": 100000,
+ "stats_snapshot_sha256": "6d6ccbcb9aeec3421269292cb8bfbdd35bd6d03422b1fcf514e748b37f0dd15b"
+}

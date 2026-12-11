@@ -22,6 +22,7 @@ STEPS = ("all", "download", "prepare", "db-setup", "verify", "bench", "calibrate
 
 def run_step(cfg, step, phase=None):
     if step == "all":
+        benchmark.ensure_heldout_not_started(cfg)
         for name, benchmark_phase in PIPELINE:
             run_step(cfg, name, benchmark_phase)
     elif step == "bench":

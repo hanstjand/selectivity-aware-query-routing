@@ -11,8 +11,8 @@ from matplotlib.ticker import FuncFormatter
 import numpy as np
 import pandas as pd
 
-from .benchmark import gain_captured, oracle_floor, summarize
-from .search import BASELINES
+from .benchmark import cluster_bootstrap, gain_captured, oracle_floor, summarize
+from .search import BASELINES, SUPPLEMENTARY
 
 METHODS = [*BASELINES, "P1", "Oracle"]
 METRICS = ("p50_ms", "p95_ms", "mean_ms", "recall", "completeness")
@@ -150,11 +150,97 @@ def plot_calibration(curve, estimation, frozen, figures):
         plt.close(fig)
 
 
+def write_bootstrap(cfg, combined, overall, by_level, methods, tables):
+    """Bootstrap intervals overall and per level, and P1 minus the best qualifying primary baseline."""
+    timed = [m for m in methods if m != "Oracle"]
+    if combined.groupby("method")["config_id"].nunique().nunique() != 1:
+        return None
+    overall_ci = cluster_bootstrap(combined, timed, "P1", cfg.evaluation.bootstrap_resamples, cfg.seed)
+    overall_ci.to_csv(tables / "bootstrap_ci_test.csv", index=False)
+    level_ci = []
+    for level, rows in combined.groupby("target_sel"):
+        ci = cluster_bootstrap(rows, timed, "P1", cfg.evaluation.bootstrap_resamples_per_level, cfg.seed)
+        level_ci.append(ci.assign(target_sel=level))
+    level_ci = pd.concat(level_ci, ignore_index=True)
+    level_ci.to_csv(tables / "bootstrap_ci_test_by_level.csv", index=False)
+    rows = []
+    for scope, summary, ci in [("overall", overall, overall_ci)] + [
+        (f"{100 * level:g}%", group, level_ci[level_ci["target_sel"] == level])
+        for level, group in by_level.groupby("target_sel")
+    ]:
+        router = summary[summary["method"] == "P1"].iloc[0]
+        qualifying = summary[summary["method"].isin(BASELINES) & summary["meets_quality"]]
+        for stat in ("p50_ms", "p95_ms"):
+            if qualifying.empty:
+                continue
+            best = qualifying.sort_values(stat).iloc[0]
+            interval = ci[(ci["method"] == f"P1 - {best['method']}") & (ci["stat"] == stat)].iloc[0]
+            excludes_zero = interval["ci_low"] > 0 or interval["ci_high"] < 0
+            rows.append(
+                {
+                    "scope": scope,
+                    "stat": stat,
+                    "best_baseline": best["method"],
+                    "diff_ms": float(router[stat] - best[stat]),
+                    "ci_low": float(interval["ci_low"]),
+                    "ci_high": float(interval["ci_high"]),
+                    "ci_excludes_zero": bool(excludes_zero),
+                }
+            )
+    comparisons = pd.DataFrame(rows)
+    comparisons.to_csv(tables / "latency_comparison_ci.csv", index=False)
+    return comparisons
+
+
+def write_sensitivity(cfg, source, tables, figures):
+    """Summarise the calibration-only HNSW variants next to B2-iter, if this run timed them."""
+    path = source / "calibration/per_config.parquet"
+    variants = [v.name for v in cfg.sensitivity]
+    if not variants or not path.exists():
+        return None
+    calibration = pd.read_parquet(path)
+    names = ["B2-iter", *[v for v in variants if v in set(calibration["method"])]]
+    if len(names) == 1:
+        return None
+    rows = calibration[calibration["method"].isin(names)]
+    overall = summarize(rows, ["method"]).set_index("method").loc[names].reset_index()
+    by_level = summarize(rows, ["method", "target_sel"])
+    overall[["method", "n_configs", *METRICS, "n_errors"]].to_csv(
+        tables / "calibration_sensitivity_overall.csv", index=False
+    )
+    by_level[["method", "target_sel", "n_configs", *METRICS, "n_errors"]].to_csv(
+        tables / "calibration_sensitivity_by_level.csv", index=False
+    )
+    levels = sorted(by_level["target_sel"].unique())
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.6))
+    for ax, metric, label in zip(
+        axes,
+        ("recall", "completeness", "p50_ms"),
+        ("Mean strict Recall@10", "Share of complete queries", "p50 latency (ms)"),
+    ):
+        for method in names:
+            values = by_level[by_level["method"] == method].sort_values("target_sel")
+            ax.plot(values["target_sel"], values[metric], marker="o", label=method)
+        ax.set_xscale("log")
+        ax.set_xticks(levels, [f"{100 * level:g}%" for level in levels], fontsize=7)
+        if metric.endswith("_ms"):
+            ax.set_yscale("log")
+        ax.set(xlabel="Filter selectivity", ylabel=label)
+    axes[0].legend(fontsize=7)
+    fig.suptitle("HNSW sensitivity (calibration split, reported only)")
+    fig.tight_layout()
+    fig.savefig(figures / "hnsw_sensitivity.png", dpi=160)
+    plt.close(fig)
+    return overall[["method", "n_configs", *METRICS, "n_errors"]]
+
+
 def make_report(cfg):
     source = cfg.run_dir
     test = pd.read_parquet(source / "test/per_config.parquet")
-    if set(test["method"]) != set([*BASELINES, "P1"]):
-        raise ValueError("report requires the four baselines and P1")
+    present = set(test["method"])
+    if not set([*BASELINES, "P1"]) <= present or not present <= set([*BASELINES, "P1", *SUPPLEMENTARY]):
+        raise ValueError("report requires the four baselines and P1 (plus optional B3+iter)")
+    methods = METHODS + [m for m in SUPPLEMENTARY if m in present]
     combined = pd.concat([test, oracle_floor(test)], ignore_index=True)
     overall = summarize(combined, ["method"])
     by_level = summarize(combined, ["method", "target_sel"])
@@ -162,7 +248,7 @@ def make_report(cfg):
         summary["meets_quality"] = (summary["recall"] >= cfg.calibration.min_mean_recall) & (
             summary["completeness"] >= cfg.calibration.min_completeness
         )
-    overall = overall.set_index("method").loc[METHODS].reset_index()
+    overall = overall.set_index("method").loc[methods].reset_index()
     criteria = success_criteria(overall, cfg, "overall")
     for level, rows in by_level.groupby("target_sel"):
         criteria.extend(success_criteria(rows, cfg, f"{100 * level:g}%"))
@@ -189,6 +275,8 @@ def make_report(cfg):
     )
     criteria.to_csv(tables / "success_criteria.csv", index=False)
     errors.to_csv(tables / "estimation_by_level.csv", index=False)
+    comparisons = write_bootstrap(cfg, combined, overall, by_level, methods, tables)
+    sensitivity = write_sensitivity(cfg, source, tables, figures)
     names = {
         "p50_ms": "latency_p50",
         "p95_ms": "latency_p95",
@@ -204,7 +292,7 @@ def make_report(cfg):
     levels = sorted(by_level["target_sel"].unique())
     for metric, name in names.items():
         fig, ax = plt.subplots(figsize=(7, 4))
-        for method in METHODS:
+        for method in methods:
             values = by_level[by_level["method"] == method].sort_values("target_sel")
             ax.plot(values["target_sel"], values[metric], marker="o", label=method)
         ax.set_xscale("log")
@@ -242,10 +330,25 @@ def make_report(cfg):
         "## Row-estimate error",
         markdown_table(errors),
         "FAIL entries are reported even when the overall result passes.",
+    ]
+    if comparisons is not None:
+        lines += [
+            "## Paired bootstrap intervals (P1 minus the best qualifying baseline)",
+            f"95% percentile intervals from {cfg.evaluation.bootstrap_resamples:,} query-vector resamples "
+            f"overall and {cfg.evaluation.bootstrap_resamples_per_level:,} per level.",
+            markdown_table(comparisons),
+        ]
+    if sensitivity is not None:
+        lines += [
+            "## HNSW sensitivity (calibration split, reported only)",
+            markdown_table(sensitivity),
+        ]
+    lines += [
         "## Figures",
     ]
+    extra_figures = ["hnsw_sensitivity"] if sensitivity is not None else []
     for name in [f"{name}_vs_selectivity" for name in names.values()] + [
-        "estimated_vs_actual_rows", "calibration_curve"
+        "estimated_vs_actual_rows", "calibration_curve", *extra_figures
     ]:
         lines.append(f"![{name}](figures/{name}.png)")
         if name == "calibration_curve":

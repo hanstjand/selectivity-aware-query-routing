@@ -1,63 +1,48 @@
 \documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
-
 \usepackage{cite}
-\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsmath,amssymb}
 \usepackage{graphicx}
-\usepackage{textcomp}
 \usepackage{booktabs}
-\usepackage{array}
-\usepackage{xcolor}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \hypersetup{pdftitle={Selectivity-Aware Query Routing for Filtered Vector Search},
-  pdfauthor={Gregorius Kevin Gorat, Hans Tjandra, Felix Anthony, DINH Hong Phuoc},
-  pdfkeywords={filtered vector search, PostgreSQL, pgvector, HNSW, query optimization, selectivity estimation}}
-
-\newcommand{\Mhat}{\hat{M}}
-\newcommand{\sel}{s}
+  pdfauthor={Gregorius Kevin Gorat, Hans Tjandra, Felix Anthony, DINH Hong Phuoc}}
 \newcommand{\code}[1]{\texttt{#1}}
+\input{generated/metrics}
 
 \begin{document}
 \bstctlcite{IEEEexample:BSTcontrol}
-
 \title{Selectivity-Aware Query Routing\\for Filtered Vector Search}
-
 \author{\IEEEauthorblockN{Gregorius Kevin Gorat (M11415817), Hans Tjandra (M11415814),\\
 Felix Anthony (M11415812), and DINH Hong Phuoc (E11502003)}
 \IEEEauthorblockA{National Taiwan University of Science and Technology (Taiwan Tech), Taipei, Taiwan\\
 Course project, Advanced Database Systems}}
-
 \maketitle
 
 \begin{abstract}
-In PostgreSQL with pgvector, a filtered top-$k$ vector query can be answered exactly by filtering and ranking every
-eligible row, or approximately by an HNSW index scan that filters candidates after retrieval. Exact search slows down
-as more rows match, while HNSW loses recall or returns too few rows under selective filters. We evaluate a lightweight
-router that estimates the number of matching rows from PostgreSQL's own column statistics and runs exact search when
-the estimate is at most a threshold $T$, and iterative HNSW otherwise. $T$ is calibrated on 70\% of the query vectors
-and evaluated once on the rest. On 100{,}000 LAION/CLIP vectors and 2{,}700 range-filtered queries spanning
-0.1\%--90\% selectivity, the router reaches a mean Recall@10 of 0.990 with complete results, a median latency of
-2.50\,ms and a 95th-percentile latency of 5.33\,ms, against 4.57\,ms and 26.28\,ms for the best fixed strategies
-meeting the same quality targets. PostgreSQL's default plan choice is faster but returns incomplete results for 27\%
-of queries.
+Metadata filters change the trade-off between exact and approximate vector search: exact ranking is cheap when
+few rows qualify, while HNSW can be fast but incomplete after filtering. We evaluate a small router for
+PostgreSQL/pgvector that estimates matching rows from cached column statistics and chooses exact search below a
+calibrated threshold and iterative HNSW above it. On 100,000 LAION/CLIP vectors and 2,700 query/filter
+configurations, we calibrate on 70\% of query vectors and evaluate once on the remaining 30\%. The router achieves
+mean strict Recall@10 of \RouterRecall{} and \RouterComplete\% completeness. Its p50/p95 latencies are
+\RouterMedian/\RouterTail\,ms, \MedianReduction\%/\TailReduction\% below the best qualifying primary baseline for each
+statistic. It meets the overall targets, but no selectivity level passes both strict latency comparisons;
+measurable losses remain for very narrow and broad filters. These results support routing across mixed
+selectivities, within a single-host, warm-cache workload.
 \end{abstract}
-
 \begin{IEEEkeywords}
-filtered vector search, PostgreSQL, pgvector, HNSW, query optimization, selectivity estimation
+filtered vector search, PostgreSQL, pgvector, HNSW, selectivity estimation
 \end{IEEEkeywords}
 
 \input{sections/introduction}
-\input{sections/related_work}
 \input{sections/proposed_method}
 \input{sections/experimental_setup}
 \input{sections/results}
 \input{sections/discussion}
 \input{sections/conclusion}
 
+\IEEEtriggeratref{3}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
-
 \end{document}
