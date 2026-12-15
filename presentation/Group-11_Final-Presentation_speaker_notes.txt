@@ -15,9 +15,11 @@ Sources: report/sections/introduction.tex; report/sections/proposed_method.tex; 
 SLIDE 3: Related work
 Presenter: Person 1
 
-This is the related work from our proposal. HNSW, by Malkov and Yashunin, is the graph index for approximate nearest-neighbour search, and it's the approximate plan we test. Filtered-DiskANN and ACORN solve filtering by building new filter-aware indexes. That's our motivation, but we don't build a new index. Li et al. and Amanbayev et al. benchmark filtering across selectivity, including pgvector. We borrow their selectivity sweep and use the planner as a baseline. The pgvector and PostgreSQL docs describe post-filtering, iterative scans and planner statistics, which give us the B2 settings and our row estimator. The gap: PostgreSQL's optimizer is cost-aware but recall-blind. So our contribution is a reproducible test of a small, recall-calibrated router, not a new index.
+Here's what others have done. HNSW is fast, but when you filter after the search, you can lose results. Filtered-DiskANN and ACORN fix this, but they need a new index. Milvus, AnalyticDB-V and VBASE handle filters well, but only inside their own database engines. Benchmarks like Li et al. and Amanbayev et al. show the best method depends on how many rows pass the filter, but they don't pick a plan for each query. And classic optimizers only look at speed, not whether the results are complete.
 
-Sources: report/sections/introduction.tex; report/references.bib
+So the gap is: plain PostgreSQL can't choose between exact search and HNSW based on recall. Amanbayev et al. even saw pgvector's planner make this mistake. Our answer is a small router outside the database that makes this choice for each query.
+
+Sources: report/sections/related_work.tex; report/references.bib
 
 SLIDE 4: Research questions
 Presenter: Person 1

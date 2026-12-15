@@ -7,16 +7,12 @@ distances, or traverse an approximate HNSW index and discard candidates that fai
 becomes costly when many rows qualify; the approximate path can return fewer than $k$ rows when a narrow filter
 rejects most candidates. Iterative scans extend traversal, but scan and memory limits still apply.
 
-HNSW provides the approximate graph index~\cite{malkov2020hnsw}. Filtered-DiskANN~\cite{gollapudi2023filtered} and
-ACORN~\cite{patel2024acorn} address filtering through index design. We instead keep PostgreSQL and its existing
-indexes unchanged. Classical cost-based optimization selects plans using estimated cardinalities~\cite{selinger1979access};
-PostgreSQL's statistics and pgvector's iterative scans provide the mechanisms needed for a small external
-router~\cite{pgdocs-stats,pgvector}. Amanbayev et al.~\cite{amanbayev2026filtered} observe that pgvector's planner
-sometimes prefers approximate scans where exact scans would give perfect recall. Our contribution is a reproducible, held-out evaluation of how far one
-quality-calibrated row-count threshold can go.
+Prior work mostly addresses filtering through new filter-aware indexes (Section~\ref{sec:related}). We instead
+keep PostgreSQL and its existing indexes unchanged, and route each query with a small external router built on
+PostgreSQL's statistics and pgvector's iterative scans. Our contribution is a reproducible, held-out evaluation
+of how far one quality-calibrated row-count threshold can go.
 
 We ask: \textbf{RQ1}, how does selectivity affect exact and HNSW search? \textbf{RQ2}, can routing reduce latency
 while retaining mean Recall@10 $\ge0.95$ and completeness $\ge99\%$? \textbf{RQ3}, where does it lose?
 The hypothesis is that exact search wins for few matching rows and iterative HNSW for many. We test it on nine
 selectivity levels, audit execution plans, include routing overhead, and report failures alongside aggregate gains.
-Code, configuration and measurements are publicly available~\cite{repo}.
