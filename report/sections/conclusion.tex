@@ -2,7 +2,7 @@
 \label{sec:conclusion}
 
 A cached-statistics threshold router improves filtered vector search across a mixed-selectivity workload without
-changing the database engine or indexes. On the current run, P1 achieves \RouterRecall{} mean recall,
+changing the database engine or indexes. In our evaluation, the router achieves \RouterRecall{} mean recall,
 \RouterComplete\% completeness and \RouterMedian/\RouterTail\,ms p50/p95, passing the overall targets. Exact and
 iterative HNSW cross between 2\% and 5\%, supporting the hypothesis, while per-level losses show the limits of one
 threshold. Future work should test new datasets, filter correlations and concurrent workloads, and calibrate tail

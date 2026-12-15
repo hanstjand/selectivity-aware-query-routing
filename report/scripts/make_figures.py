@@ -31,6 +31,16 @@ COLORS = {
     "Oracle": "#52514e",
 }
 MARKERS = {"B1": "o", "B2-plain": "s", "B2-iter": "D", "B3": "^", "P1": "P", "Oracle": "_"}
+# Internal method codes stay in the data; the paper shows these names instead.
+LABELS = {
+    "B1": "Exact",
+    "B2-plain": "Plain HNSW",
+    "B2-iter": "Iterative HNSW",
+    "B3": "Planner",
+    "P1": "Router (ours)",
+    "Oracle": "Oracle",
+    "B3+iter": "Planner + iterative",
+}
 
 
 def plot_methods(ax, by_level, statistic, methods):
@@ -39,7 +49,7 @@ def plot_methods(ax, by_level, statistic, methods):
         ax.plot(
             values["target_sel"] * 100,
             values[statistic],
-            label=method,
+            label=LABELS[method],
             color=COLORS[method],
             marker=MARKERS[method],
             markersize=3,
@@ -62,7 +72,7 @@ def write_tables(summary, comparisons, output):
     ]
     for method in METHODS:
         values = summary.loc[method]
-        label = r"\textbf{P1 router}" if method == "P1" else method
+        label = rf"\textbf{{{LABELS[method]}}}" if method == "P1" else LABELS[method]
         quality = "--" if method == "Oracle" else ("yes" if values["meets_quality"] else "no")
         rows.append(
             f"{label} & {values.p50_ms:.3f} & {values.p95_ms:.3f} & {values.mean_ms:.3f} & "
@@ -84,7 +94,7 @@ def write_tables(summary, comparisons, output):
     for row in chosen.itertuples(index=False):
         level = row.level.replace("%", r"\%")
         rows.append(
-            f"{level} & {row.stat[:3]} & {row.best_baseline} & {row.diff_ms:+.3f} & "
+            f"{level} & {row.stat[:3]} & {LABELS[row.best_baseline]} & {row.diff_ms:+.3f} & "
             f"$[{row.ci_low:+.3f},{row.ci_high:+.3f}]$" + r"\\"
         )
     rows.extend([r"\bottomrule", r"\end{tabular}"])

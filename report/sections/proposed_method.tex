@@ -6,16 +6,16 @@ Each item has an identifier $i$, embedding $\mathbf{x}_i$, and numeric attribute
 $\mathbf q$ and closed range $[\ell,u]$, eligible rows form $E=\{i:\ell\le a_i\le u\}$. We rank by cosine distance,
 $1-\mathbf{x}_i^\top\mathbf q/(\|\mathbf{x}_i\|\|\mathbf q\|)$, with an ID tie-break for NumPy ground truth.
 
-\textbf{B1, exact:} disable index scans, which excludes HNSW; PostgreSQL chooses a B-tree bitmap or sequential
-scan, then ranks eligible rows exactly. \textbf{B2-plain/B2-iter:} force HNSW by using the equivalent predicate
+\textbf{Exact search:} disable index scans, which excludes HNSW; PostgreSQL chooses a B-tree bitmap or sequential
+scan, then ranks eligible rows exactly. \textbf{Plain/iterative HNSW:} force HNSW by using the equivalent predicate
 $(a+0.0)\in[\ell,u]$ and disabling sequential scans. The rewrite prevents B-tree access; equality is checked for
 all finite stored values. The methods differ only in iterative mode: off versus \code{relaxed\_order}.
-\textbf{B3, planner:} use the unmodified SQL and PostgreSQL's own plan choice under shared HNSW settings.
-\textbf{P1, router} (B4 in the proposal) chooses B1 or B2-iter. A supplementary \textbf{B3+iter} enables iterative
-scanning while retaining the planner's choice; it is excluded from the primary success comparison.
+\textbf{Planner:} use the unmodified SQL and PostgreSQL's own plan choice under shared HNSW settings.
+Our \textbf{router} chooses exact search or iterative HNSW. A supplementary \textbf{planner + iterative} variant
+enables iterative scanning while retaining the planner's choice; it is excluded from the primary success comparison.
 
 \subsection{Estimation and Calibration}
-After ANALYZE, P1 caches the table row estimate, equi-depth histogram, most-common values and frequencies, and null
+After ANALYZE, the router caches the table row estimate, equi-depth histogram, most-common values and frequencies, and null
 fraction from PostgreSQL statistics. The estimator adds common-value probability mass to the remaining population's
 linearly interpolated histogram fraction. Distinguishing inclusive and exclusive bounds gives
 \begin{equation}
@@ -25,15 +25,15 @@ This needs no SQL per query. The decision is
 \begin{equation}
 \pi_T(\ell,u)=
 \begin{cases}
-\mathrm{B1},&\widehat M(\ell,u)\le T,\\
-\mathrm{B2\mbox{-}iter},&\text{otherwise}.
+\text{exact},&\widehat M(\ell,u)\le T,\\
+\text{iterative HNSW},&\text{otherwise}.
 \end{cases}
 \end{equation}
-P1 reuses the arms' configured sessions; its timer starts before estimation and ends after fetching results.
+The router reuses the arms' configured sessions; its timer starts before estimation and ends after fetching results.
 
 Offline calibration simulates each candidate threshold using measured per-configuration arm medians plus measured routing
 overhead. Candidates are zero, infinity, and geometric midpoints between distinct positive row estimates.
 We minimize mean latency subject to mean strict Recall@10 $\ge0.95$ and completeness $\ge0.99$; ties prefer lower
 p95, then larger $T$. HNSW parameters are fixed before tuning. A predefined broad-filter recall guard can raise
 \code{ef\_search} from 100 to 200; it did not trigger. Four calibration-only variants check search width, ordering
-and scan limits. We freeze $T$, settings and input hashes before one held-out attempt; no test-set re-tuning occurs.
+and scan limits. We fix $T$ and all settings before a single evaluation on the test split; no parameter is tuned on test data.

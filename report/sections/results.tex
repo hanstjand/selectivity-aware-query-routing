@@ -3,7 +3,7 @@
 
 \begin{table}[t]
 \caption{Held-out results: 810 configurations. Latencies are ms; R@10 is mean strict recall; Q indicates the
-quality targets. Oracle is a hindsight reference; B3+iter is supplementary.}
+quality targets. Oracle is a hindsight reference; planner + iterative is supplementary.}
 \label{tab:overall}
 \centering
 \footnotesize
@@ -15,60 +15,60 @@ quality targets. Oracle is a hindsight reference; B3+iter is supplementary.}
 \centering
 \includegraphics[width=\textwidth]{figures/latency_vs_selectivity.pdf}
 \caption{Held-out latency by selectivity. Each point summarizes 90 configurations. Exact and iterative HNSW
-cross between 2\% and 5\%; P1 avoids their opposing slow regimes. All plotted data come from \code{\ResultsRun}.}
+cross between 2\% and 5\%; the router avoids their opposing slow regimes.}
 \label{fig:latency}
 \end{figure*}
 
 \subsection{Overall Targets and Quality}
-Among the four primary baselines, only B1 and B2-iter meet both quality targets (Table~\ref{tab:overall}).
-B2-plain and B3 are fast but complete for only 39.5\% and 72.8\% of configurations. P1 reaches
-\RouterRecall{} mean recall and \RouterComplete\% completeness. Its p50 of \RouterMedian\,ms improves on B2-iter's
-4.384\,ms by \MedianReduction\%; its p95 of \RouterTail\,ms improves on B1's 26.064\,ms by \TailReduction\%.
+Among the four primary baselines, only exact search and iterative HNSW meet both quality targets (Table~\ref{tab:overall}).
+Plain HNSW and the planner are fast but complete for only 39.5\% and 72.8\% of configurations. The router reaches
+\RouterRecall{} mean recall and \RouterComplete\% completeness. Its p50 of \RouterMedian\,ms improves on iterative HNSW's
+4.384\,ms by \MedianReduction\%; its p95 of \RouterTail\,ms improves on exact search's 26.064\,ms by \TailReduction\%.
 Paired 95\% intervals for these differences are $[\MedianDiffLow,\MedianDiffHigh]$\,ms and
-$[\TailDiffLow,\TailDiffHigh]$\,ms, both excluding zero. P1's mean is \RouterMean\,ms, versus 10.366\,ms for the
-best qualifying primary baseline. B3+iter nearly ties P1's median but has an 8.210\,ms p95, 58.8\% higher.
-B1's strict recall rounds to 0.9999 because of a numerical near-tie; tie-tolerant recall is 1.
+$[\TailDiffLow,\TailDiffHigh]$\,ms, both excluding zero. The router's mean is \RouterMean\,ms, versus 10.366\,ms for the
+best qualifying primary baseline. Planner + iterative nearly ties the router's median but has an 8.210\,ms p95, 58.8\% higher.
+Exact search's strict recall rounds to 0.9999 because of a numerical near-tie; tie-tolerant recall is 1.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/quality_vs_selectivity.pdf}
-\caption{Held-out quality. Dashed lines mark recall 0.95 and completeness 0.99. P1 meets both at every level;
+\caption{Held-out quality. Dashed lines mark recall 0.95 and completeness 0.99. The router meets both at every level;
 iterative scanning alone remains incomplete at 0.1\%.}
 \label{fig:quality}
 \end{figure}
 
 \subsection{Selectivity and the Frozen Threshold}
-Fig.~\ref{fig:latency} supports RQ1: B1's median rises from 1.199\,ms at 0.1\% to 26.030\,ms at 90\%, while
-B2-iter falls from 35.916 to 2.503\,ms. At 2\%, exact search takes 3.369\,ms versus 6.865\,ms for iterative HNSW;
-at 5\%, the ordering reverses (6.468 versus 4.347\,ms). B3 selects non-iterative HNSW from 2\%, where its
-completeness is zero despite low latency. At 0.1\%, iterative HNSW's recall is only 0.846 and completeness 95.6\%
+Fig.~\ref{fig:latency} supports RQ1: exact search's median rises from 1.199\,ms at 0.1\% to 26.030\,ms at 90\%, while
+iterative HNSW falls from 35.916 to 2.503\,ms. At 2\%, exact search takes 3.369\,ms versus 6.865\,ms for iterative HNSW;
+at 5\%, the ordering reverses (6.468 versus 4.347\,ms). The planner selects non-iterative HNSW from 2\%; despite low latency,
+its completeness is zero at 2\% and 49\% at 10\%. At 0.1\%, iterative HNSW's recall is only 0.846 and completeness 95.6\%
 (Fig.~\ref{fig:quality}).
 
-Calibration selects $T^*=\Threshold$ estimated rows. P1 sends every held-out configuration up to 2\% to B1,
-every one from 10\% upwards to B2-iter, and 4/90 at 5\% to B1. Histogram estimation has mean absolute relative
+Calibration selects $T^*=\Threshold$ estimated rows. The router sends every held-out configuration up to 2\% to exact search,
+every one from 10\% upwards to iterative HNSW, and 4/90 at 5\% to exact search. Histogram estimation has mean absolute relative
 error 11.2\% at 0.1\%, 1.95\% at 5\%, and 0.114\% at 90\%. Agreement with PostgreSQL's own estimate has median
 relative difference 0.025\%. Estimation errors mainly affect routing near the crossover. The calibrated
 configuration is feasible, but its p95-optimal threshold would be 3,088 rather than the mean-optimal 4,724.
 
 \subsection{Oracle and Negative Results}
-The Oracle takes the faster measured median of B1 and B2-iter per configuration, ignoring quality and routing
+The Oracle takes the faster measured median of exact search and iterative HNSW per configuration, ignoring quality and routing
 cost. For one statistic $S$, gain captured is
 \begin{equation}
-\Gamma_S=\frac{S(\mathrm{best})-S(\mathrm{P1})}
+\Gamma_S=\frac{S(\mathrm{best})-S(\mathrm{router})}
 {S(\mathrm{best})-S(\mathrm{Oracle})}.
 \end{equation}
-P1 captures \GainMedian\%/\GainTail\%/\GainMean\% of this reference's p50/p95/mean gain and agrees with its arm
-choice on 98.1\% of configurations. Oracle comparisons use baseline medians, while P1 is timed independently;
+The router captures \GainMedian\%/\GainTail\%/\GainMean\% of this reference's p50/p95/mean gain and agrees with its arm
+choice on 98.1\% of configurations. Oracle comparisons use baseline medians, while the router is timed independently;
 its p95 can therefore be slightly lower than the reference through measurement noise (here about 0.001\,ms).
 
 Overall success does not imply success at each level. Under the strict rule, none of the nine levels passes
 both latency comparisons. Median latency passes only at 2\% and 10\%; p95 only at 0.5\% and 1\%. Table~\ref{tab:losses}
-shows the five distinguishable losses and the uncertain 5\% tail penalty. At 50\% and 90\%, B3 already returns
-complete, high-recall results faster than P1. At 5\%, P1's p95 is 8.117\,ms versus B1's 6.726\,ms, but the paired
-interval includes zero; this run does not establish that loss statistically.
+shows the five distinguishable losses and the uncertain 5\% tail penalty. At 50\% and 90\%, the planner already returns
+complete, high-recall results faster than the router. At 5\%, the router's p95 is 8.117\,ms versus exact search's 6.726\,ms, but the paired
+interval includes zero; the loss is therefore not statistically established.
 
 \begin{table}[t]
-\caption{Selected per-level losses versus the best qualifying primary baseline. $\Delta=$ P1 minus baseline,
+\caption{Selected per-level losses versus the best qualifying primary baseline. $\Delta=$ router minus baseline,
 in ms. All intervals exclude zero except the 5\% tail comparison.}
 \label{tab:losses}
 \centering

@@ -11,12 +11,12 @@ HNSW provides the approximate graph index~\cite{malkov2020hnsw}. Filtered-DiskAN
 ACORN~\cite{patel2024acorn} address filtering through index design. We instead keep PostgreSQL and its existing
 indexes unchanged. Classical cost-based optimization selects plans using estimated cardinalities~\cite{selinger1979access};
 PostgreSQL's statistics and pgvector's iterative scans provide the mechanisms needed for a small external
-router~\cite{pgdocs-stats,pgvector}. Our contribution is a reproducible, held-out evaluation of how far one
+router~\cite{pgdocs-stats,pgvector}. Amanbayev et al.~\cite{amanbayev2026filtered} observe that pgvector's planner
+sometimes prefers approximate scans where exact scans would give perfect recall. Our contribution is a reproducible, held-out evaluation of how far one
 quality-calibrated row-count threshold can go.
 
 We ask: \textbf{RQ1}, how does selectivity affect exact and HNSW search? \textbf{RQ2}, can routing reduce latency
 while retaining mean Recall@10 $\ge0.95$ and completeness $\ge99\%$? \textbf{RQ3}, where does it lose?
 The hypothesis is that exact search wins for few matching rows and iterative HNSW for many. We test it on nine
 selectivity levels, audit execution plans, include routing overhead, and report failures alongside aggregate gains.
-The paper uses the December 8, 2026 run \code{\ResultsRun}; code and supporting measurements accompany the
-project~\cite{repo}.
+Code, configuration and measurements are publicly available~\cite{repo}.
