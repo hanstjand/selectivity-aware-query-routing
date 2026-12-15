@@ -8,26 +8,25 @@ sorted metadata target selectivities of 0.1\%, 0.5\%, 1\%, 2\%, 5\%, 10\%, 25\%,
 configurations with $k=10$. Boundary ties add at most three eligible rows. We split by query vector: 210 for
 calibration and 90 for testing (1,890/810 configurations). The 100,000-row database is unchanged between phases.
 
-NumPy computes exact filtered top-$k$ in float64. Under the benchmark's original filters, 297/300 query answers
-match its IDs exactly; the remaining three differ only at equal-distance ties. B1 matches new ground truth apart
-from two documented numerical near-ties across all configurations.
+NumPy computes exact filtered top-$k$ in float64. With the benchmark's original filters, our ground truth reproduces the published
+neighbors for 297 of 300 queries; the remaining three differ only in the order of equidistant ties. Exact search
+matches our ground truth on all configurations except two numerical near-ties.
 
 \textbf{Environment.} Measurements use a Windows 10 x86-64 host with 12 logical CPUs, Python 3.12.16 and psycopg
 3.3.8. Docker 29.3.1's Linux engine exposes 12 CPUs and 15.6\,GiB memory. PostgreSQL 17.12 and pgvector 0.8.7 store
 vectors inline; the heap and HNSW index each occupy about 260\,MiB. HNSW uses $m=16$,
 \code{ef\_construction=64}, \code{ef\_search=100}, \code{max\_scan\_tuples=20000}, and scan-memory multiplier 1.
 The server uses 2\,GB shared buffers, 4\,MB work memory and JIT off; planner cost constants remain unchanged.
-Statistics target 100, disabled autovacuum and hash checks keep statistics stable. Prepared statements are disabled.
+The statistics target is 100 and autovacuum is disabled, so planner statistics stay fixed. Prepared statements are disabled.
 
-\textbf{Protocol and metrics.} Archived run \code{full-29757-1359} uses runner revision \code{d56f7f3}, before the
-code reorganization. One client issues queries sequentially in a seeded random method/configuration
+\textbf{Protocol and metrics.} One client issues queries sequentially in a seeded random method/configuration
 order, with one warm-up pass and five timed passes. Pages are prewarmed; 450 sampled EXPLAIN ANALYZE executions
 read zero shared blocks from disk. Plain EXPLAIN audits all 19,980 configuration/method plans with zero
 violations. Calibration/test record 75,600/24,300 timed executions with zero query errors, taking 812.8/164.1\,s.
-The median SELECT 1 round trip is 0.44--0.45\,ms.
+The median round trip of an empty query (\code{SELECT 1}) is 0.44--0.45\,ms.
 
 Per-configuration latency is the median of five end-to-end executions, followed by p50, p95 and mean across
 configurations. Each selectivity level has equal weight. Strict Recall@10 is $|R\cap G|/\min(k,|E|)$;
 completeness requires $|R|=\min(k,|E|)$. Overall intervals use 2,000 paired cluster-bootstrap resamples of query
 vectors, keeping each vector's nine filters together; per-level intervals use 1,000 resamples. The best primary baseline must meet the same quality
-targets on the same configuration set. All detailed per-level tables are retained with the run.
+targets on the same configuration set. Complete per-level results are available with the code~\cite{repo}.
