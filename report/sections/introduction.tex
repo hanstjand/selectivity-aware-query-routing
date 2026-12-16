@@ -12,7 +12,7 @@ keep PostgreSQL and its existing indexes unchanged, and route each query with a 
 PostgreSQL's statistics and pgvector's iterative scans. Our contribution is a reproducible, held-out evaluation
 of how far one quality-calibrated row-count threshold can go.
 
-We ask: \textbf{RQ1}, how does selectivity affect exact and HNSW search? \textbf{RQ2}, can routing reduce latency
-while retaining mean Recall@10 $\ge0.95$ and completeness $\ge99\%$? \textbf{RQ3}, where does it lose?
-The hypothesis is that exact search wins for few matching rows and iterative HNSW for many. We test it on nine
+We study how selectivity affects the latency and result quality of exact and HNSW search, whether routing can reduce
+latency while retaining mean Recall@10 $\ge0.95$ and completeness $\ge99\%$, and where the router loses to the best baseline.
+We hypothesize that exact search is faster (lower median latency) when fewer than $T$ rows match the filter, and iterative HNSW is faster when more than $T$ rows match, where $T$ is a row-count threshold set by calibration. We test it on nine
 selectivity levels, audit execution plans, include routing overhead, and report failures alongside aggregate gains.
