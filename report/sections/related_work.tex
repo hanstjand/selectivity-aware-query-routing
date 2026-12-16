@@ -1,0 +1,25 @@
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Filter-aware indexes.} pgvector~\cite{pgvector} implements HNSW~\cite{malkov2020hnsw}, for which filtering
+after graph traversal may discard most candidates. Filtered-DiskANN~\cite{gollapudi2023filtered} and
+ACORN~\cite{patel2024acorn} incorporate predicates into graph construction and search, but both require a
+dedicated index. In contrast, our approach retains the indexes already available in PostgreSQL.
+
+\textbf{Vector databases and benchmarks.} Milvus~\cite{wang2021milvus} and AnalyticDB-V~\cite{wei2020analyticdbv}
+select among filtering strategies, and VBASE~\cite{zhang2023vbase} integrates vector search with relational
+operators; however, each does so within its own engine. Li et al.~\cite{li2025attribute} and Amanbayev et
+al.~\cite{amanbayev2026filtered} evaluate filtering methods across selectivities, and the latter report that
+pgvector's planner occasionally favors approximate scans where exact scans would achieve perfect recall. Neither
+study proposes a per-query plan selection mechanism. We adopt their selectivity-sweep methodology.
+
+\textbf{Cardinality estimation.} Query optimizers select plans based on estimated cardinalities~\cite{selinger1979access},
+which are commonly derived from histograms~\cite{poosala1996improved}, as in PostgreSQL~\cite{pgdocs-stats}. Such cost
+models account for execution time but not result quality, and their estimates may be inaccurate~\cite{leis2015good};
+we therefore report the error of our estimator.
+
+\textbf{Research gap.} Prior work therefore leaves unmodified PostgreSQL without a recall-aware selection between
+exact and approximate search, a weakness that follows from post-filtering losses~\cite{gollapudi2023filtered,patel2024acorn}
+and time-only cost models~\cite{selinger1979access}, and that Amanbayev et al.~\cite{amanbayev2026filtered} observe
+directly in pgvector's planner. We address this gap with an external router that relies solely on existing statistics while targeting a
+mean Recall@10 of at least 0.95 and completeness of at least 99\%.

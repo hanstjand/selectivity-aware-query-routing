@@ -16,7 +16,7 @@ The paper assets rebuild from the archived CSV inputs; a new run needs its proto
 ## What is included
 
 - `main.tex`: title, abstract, keywords and section includes.
-- `sections/`: introduction/related work, method, setup, results, discussion and conclusion.
+- `sections/`: introduction, related work, method, setup, results, discussion and conclusion.
 - `figures/`: two regenerated vector figures for the current run.
 - `generated/`: metrics, result tables and input hashes generated from the same run.
 - `scripts/make_figures.py`: regenerates those assets without running database queries.

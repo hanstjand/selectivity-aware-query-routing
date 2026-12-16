@@ -238,30 +238,36 @@ text(s, 0.6, 5.9, 12.1, 0.8, "So which path is faster depends on how many rows p
      size=18, bold=True)
 
 # ===================================================================================== 3 related work
-# Taken from the proposal's literature survey slide (Group 11 proposal, slide 3).
-s = new_slide("Related work", [INTRO, "report/references.bib"],
-    "This is the related work from our proposal. HNSW, by Malkov and Yashunin, is the graph index for "
-    "approximate nearest-neighbour search, and it's the approximate plan we test. Filtered-DiskANN and ACORN "
-    "solve filtering by building new filter-aware indexes. That's our motivation, but we don't build a new "
-    "index. Li et al. and Amanbayev et al. benchmark filtering across selectivity, including pgvector. We "
-    "borrow their selectivity sweep and use the planner as a baseline. The pgvector and PostgreSQL docs "
-    "describe post-filtering, iterative scans and planner statistics, which give us the B2 settings and our "
-    "row estimator. The gap: PostgreSQL's optimizer is cost-aware but recall-blind. So our contribution is a "
-    "reproducible test of a small, recall-calibrated router, not a new index.")
-text(s, 0.6, 1.35, 12.1, 0.5, "Others build new filter-aware indexes. We keep PostgreSQL's indexes and route between them.",
+# Mirrors paper Section II (report/sections/related_work.tex); [n] = paper reference number.
+s = new_slide("Related work", ["report/sections/related_work.tex", "report/references.bib"],
+    "Here's what others have done. HNSW is fast, but when you filter after the search, you can lose results. F"
+    "iltered-DiskANN and ACORN fix this, but they need a new index. Milvus, AnalyticDB-V and VBASE handle filt"
+    "ers well, but only inside their own database engines. Benchmarks like Li et al. and Amanbayev et al. show"
+    " the best method depends on how many rows pass the filter, but they don't pick a plan for each query. And"
+    " classic optimizers only look at speed, not whether the results are complete.\n\nSo the gap is: plain Postg"
+    "reSQL can't choose between exact search and HNSW based on recall. Amanbayev et al. even saw pgvector's pl"
+    "anner make this mistake. Our answer is a small router outside the database that makes this choice for eac"
+    "h query.")
+text(s, 0.6, 1.35, 12.1, 0.5, "Prior work requires new indexes or custom engines. We route between PostgreSQL's existing indexes.",
      size=20, bold=True)
 table(s, 0.6, 2.1, 12.1, [
-    ["Work", "What it does", "What we take from it"],
-    ["HNSW, Malkov and Yashunin (TPAMI 2020)", "Graph index for approximate k-NN search", "The approximate plan we test"],
-    ["Filtered-DiskANN (WWW 2023), ACORN (SIGMOD 2024)", "New filter-aware ANN indexes", "Motivation; we build no new index"],
-    ["Li et al. (2025), Amanbayev et al. (2026)", "Benchmarks of filtering across selectivity, incl. pgvector",
-     "Our selectivity-sweep method; the planner as a baseline"],
-    ["pgvector and PostgreSQL docs", "Post-filtering, iterative scan, planner statistics", "B2 settings and our row estimator"],
-], [4.2, 4.1, 3.8], size=15, row_h=0.62, aligns=[PP_ALIGN.LEFT, PP_ALIGN.LEFT, PP_ALIGN.LEFT])
-text(s, 0.6, 5.55, 12.1, 1.1, [
-    [b("The gap: "), r_("PostgreSQL's optimizer is cost-aware but recall-blind.")],
-    [b("Our contribution: ", color=ACCENT), r_("a reproducible test of a small, recall-calibrated router, not a new index.", color=ACCENT)]],
+    ["Work", "What it does", "Limitation"],
+    ["HNSW [2], as implemented in pgvector [1]", "Graph index for approximate k-NN search",
+     "Filtering after traversal may discard most candidates"],
+    ["Filtered-DiskANN [3], ACORN [4]", "Filter-aware graph indexes", "Require a dedicated index"],
+    ["Milvus [5], AnalyticDB-V [6], VBASE [7]", "Vector databases with built-in filtered search",
+     "Operate only within their own engines"],
+    ["Li et al. [8], Amanbayev et al. [9]", "Benchmarks across selectivities, incl. pgvector",
+     "No per-query plan selection (we adopt their sweep)"],
+    ["Selinger [10], Poosala [11], Leis [13]; PostgreSQL docs [12]", "Cost-based plans from histogram estimates",
+     "Time only, not result quality; estimates may be inaccurate"],
+], [4.2, 4.1, 3.8], size=14, row_h=0.53, aligns=[PP_ALIGN.LEFT, PP_ALIGN.LEFT, PP_ALIGN.LEFT])
+text(s, 0.6, 5.4, 12.1, 1.45, [
+    [b("Research gap: "), r_("Unmodified PostgreSQL provides no recall-aware selection between exact and approximate search.")],
+    [b("Prior evidence: "), r_("post-filtering loses candidates [3, 4]; optimizers ignore result quality [10]; pgvector's planner can favor lossy approximate scans [9].")],
+    [b("Our approach: ", color=ACCENT), r_("an external router using existing statistics, targeting Recall@10 ≥ 0.95 and completeness ≥ 99%.", color=ACCENT)]],
     size=18, space=6)
+text(s, 0.6, 6.95, 11.0, 0.3, "[n] = reference number in the paper (Section II, Related Work).", size=11, color=GRAY)
 
 # ===================================================================================== 4 RQs
 s = new_slide("Research questions", [INTRO, SETUP, RESULTS],
