@@ -38,7 +38,7 @@ iterative scanning alone remains incomplete at 0.1\%.}
 \end{figure}
 
 \subsection{Selectivity and the Frozen Threshold}
-Fig.~\ref{fig:latency} supports RQ1: exact search's median rises from 1.199\,ms at 0.1\% to 26.030\,ms at 90\%, while
+Fig.~\ref{fig:latency} shows how selectivity affects latency: exact search's median rises from 1.199\,ms at 0.1\% to 26.030\,ms at 90\%, while
 iterative HNSW falls from 35.916 to 2.503\,ms. At 2\%, exact search takes 3.369\,ms versus 6.865\,ms for iterative HNSW;
 at 5\%, the ordering reverses (6.468 versus 4.347\,ms). The planner selects non-iterative HNSW from 2\%; despite low latency,
 its completeness is zero at 2\% and 49\% at 10\%. At 0.1\%, iterative HNSW's recall is only 0.846 and completeness 95.6\%
